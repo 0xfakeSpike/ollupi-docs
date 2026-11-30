@@ -133,7 +133,7 @@ func run() error {
 - **网关令牌关联身份。** 用 `<operator-token>.admin` 连接新部署的管理员身份。自定义认证使用 `gateway.Options.Authenticate`。
 - **`Serve` 自己建 `http.Server`**（`ReadHeaderTimeout` 5 秒、`IdleTimeout` 2 分钟），挂在 `GET /`。`gateway.Server` 也实现了 `http.Handler`，可以装进自己的服务器，但路径不能加前缀。`GET /healthz` 不要令牌，回 200。
 - **命令、文件和网页工具不用自己加。** `host.New` 自己注册 `workspace` 和 `web` 两个 provider，它们都在会话所在环境的 Box 里干活；再往 `Tools` 里放一份，第一轮就失败：`tool registry: provider "web" twice`。
-- **命令和文件使用 Cloudflare bridge。** 这里的嵌入示例自行从 `SANDBOX_API_URL` 和 `SANDBOX_API_KEY` 读取凭据，再传给提供者。独立运行 `ollupi serve` 时，Cloudflare 连接来自数据目录的 `data/sandbox-settings.sqlite`。每个环境由提供者独立打开。
+- **命令和文件使用 Cloudflare bridge。** 这里的嵌入示例自行从 `SANDBOX_API_URL` 和 `SANDBOX_API_KEY` 读取凭据，再传给提供者。独立运行 `ollupi serve` 时，Cloudflare 连接来自数据目录的 `data/deployment.sqlite`。每个环境由提供者独立打开。
 - **`llm.NewGemini` 返回 `(*Gemini, error)`**，没有 API key 时报错；`NewOpenAI` 和 `NewAnthropic` 不返回错误。
 
 ## 上线之前

@@ -4,21 +4,21 @@
 
 | 在哪 | 放什么 | 谁改 |
 |---|---|---|
-| 引擎 store 里的模型目录（catalog） | 提供方、它们的模型和 API 密钥，所有身份共用 | 运营者经网关 `catalog/set` 整份替换，马上生效 |
+| Ollupi 的 `data/deployment.sqlite` 中的模型目录（catalog） | 提供方、它们的模型和 API 密钥，所有身份共用 | 运营者经网关 `catalog/set` 整份替换，马上生效 |
 | 引擎 store 的 `users` 表 | 有哪些身份和它们的名字 | 运营者经网关 `user/create`、`user/update`；普通连接只能给自己改名 |
 | 引擎 store 里每个用户的数据 | 新会话默认的模型、学记忆的模型、权限、MCP 服务器、技能、记忆开关 | 这个身份自己，经网关改，马上生效 |
 | `host` 包里的常量 | 名字 `ollupi`，引擎默认的系统提示、全部工具、引擎默认的 32 个槽位（slot） | 改代码 |
 | Desktop 的 `userData/settings.sqlite` | 服务器列表、当前服务器和所选身份 | Desktop 主进程 |
-| Ollupi 的 `data/sandbox-settings.sqlite` 的 `sandbox_endpoints` 表 | Cloudflare 和 Mac Sandbox 的 URL 与明文 token，文件权限为 `0600` | Desktop 的「配置 Cloudflare Sandbox」或独立部署的沙箱配置 |
+| Ollupi 的 `data/deployment.sqlite` 中的 `sandbox_endpoints` 表 | Cloudflare 和 Mac Sandbox 的 URL、明文 token、根目录，文件权限为 `0600` | Desktop 的「Sandbox 服务」或独立部署的沙箱配置 |
 
 ## 为什么这样设计
 
-引擎是多租户的：模型目录和密钥归部署的运营者，所有用户共用；用户只在目录里选。把目录和身份放进 store、经网关读写，桌面端和服务器部署就是同一套做法：本机的应用以运营者身份连接，远端的后端也一样，只要拿着运营者的 token。改目录不重启后端，不打断正在跑的命令；也没有一份文件会和运行中的后端对不上。
+模型目录和密钥归部署的运营者，所有用户共用。部署配置保存在 `deployment.sqlite`，身份和模型选择保存在 `store.sqlite`。桌面端和服务器部署都经网关读写。改目录不需要重启后端。
 
 
 ## 模型目录
 
-目录存在 store 的 `providers` 和 `provider_models` 两张表里（引擎迁移 0021），按位置排序：没选过模型的用户用第一个提供方的第一个模型。后端启动时读目录，目录变了就换上新的模型客户端，正在调用模型的轮次用旧客户端跑完。
+目录存在 `deployment.sqlite` 的 `providers` 和 `provider_models` 两张表里，按位置排序。没选过模型的用户用第一个提供方的第一个模型。后端启动时读目录，目录变了就换上新的模型客户端，正在调用模型的轮次用旧客户端跑完。升级时，旧 store 里的模型目录会迁入部署库。
 
 网关上的方法和通知：
 

@@ -6,7 +6,7 @@
 
 | 字段 | 类型 | 默认 | 说明与后果 |
 |---|---|---|---|
-| `Home` | `string` | 无 | 数据目录，用绝对路径。库在 `<Home>/data/store.sqlite`，附件在 `<Home>/attachments`。同一个 `Home` 同一时刻只该由一个进程运行，多进程时靠 `shard.Member` 保证 |
+| `Home` | `string` | 无 | 数据目录，用绝对路径。用户库在 `<Home>/data/store.sqlite`，部署配置在 `<Home>/data/deployment.sqlite`，附件在 `<Home>/attachments`。同一个 `Home` 同一时刻只该由一个进程运行，多进程时靠 `shard.Member` 保证 |
 | `Name` | `string` | 必填 | 部署的名字。`Prompt` 为空时进默认系统提示词（以 `You are <Name>, a personal assistant` 开头），也是连 MCP 服务器时报的客户端名。为空时 `host.New` 失败 |
 | `Prompt` | `string` | 空，用默认提示词 | 主 agent 系统提示词的开头，整个替换默认的那段；子 agent 不读它。角色规则、技能列表等仍由引擎接在后面，见[上下文](/zh/engine/context) |
 | `Models` | `[]llm.Model` | 必填 | 可选的模型，每个一条连接（`Connection` 不能重复）。客户端发消息不指定连接时，用这个会话上一轮的模型，再没有就用第一个 |

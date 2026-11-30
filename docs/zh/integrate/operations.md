@@ -15,7 +15,7 @@
 
 顺序错了后果很具体：先关库，还在跑的运行写不进去，以错误结束；不等 `member.Run` 返回就退出进程，租约没放掉，备用要等它过期才接管。
 
-**备份。** 一个分片的数据是 `<Home>/data/store.sqlite`（WAL 模式，运行时同目录还有 `-wal` 和 `-shm`）和附件目录 `<Home>/attachments/`；目录库是另一个文件，一起备份。库要在停进程之后拷，或者用 `sqlite3` 的 `.backup` 在线拷，不要只拷主文件。不要用 `VACUUM` 做快照：`items` 没有 INTEGER PRIMARY KEY，`VACUUM` 可能重编号 rowid，而全文索引 `items_search` 靠 rowid 回读，之后要重建索引，见[持久化](/zh/engine/persistence)。
+**备份。** 一个分片的用户数据在 `<Home>/data/store.sqlite`（WAL 模式，运行时同目录还有 `-wal` 和 `-shm`）和 `<Home>/attachments/`。要恢复整个部署，还要备份 `<Home>/data/deployment.sqlite`，分片目录库是另一份文件，也一起备份。要让备份反映同一次停机时的状态，停止相关进程后再复制。运行中单独备份一份库可用 `sqlite3` 的 `.backup`。不要对 store 用 `VACUUM` 做快照，因为它可能重编号 `items` 的 rowid，而全文索引靠 rowid 回读，见[持久化](/zh/engine/persistence)。
 
 **升级。** 打开库时按 `PRAGMA user_version` 逐级迁移（`store/sqlite/migrations`，目录库是 `catalog/migrations`），只往前走，没有回滚。库版本高于程序知道的步数时打开直接失败：
 
@@ -23,7 +23,7 @@
 store: /srv/ollupi/data/store.sqlite: the database is at schema version 3, from a newer version of this program; this one knows up to 2
 ```
 
-所以升级前先备份库，也别指望换回旧二进制能打开新库。分片部署时还要注意：`host.New` 在 `member.Run` 拿租约之前就打开库并迁移，新版本的备用进程一启动就会迁移持有者正在用的库。由此推断，升级一个分片时应先停掉它的全部进程，再起新版本，而不是先起新版本的备用。
+升级前先备份库，回退二进制时也要恢复升级前的库。新版首次打开旧数据时会把模型目录从 `store.sqlite` 迁入 `deployment.sqlite`，并一次性导入旧的 `sandbox-settings.sqlite`。升级分片时先停掉它的全部进程，因为 `host.New` 在 `member.Run` 取得租约之前就打开并迁移库。
 
 ::: info 演进
 v0.16.0 把引擎重建为以对话日志为中心，库换成 `data/store.sqlite`，不从旧库迁移。`c6a54b2`（v0.16.1）补上导入：一个 `Home` 第一次被新引擎打开、旁边有旧的 `data/ollupi.sqlite` 时，从它的只读快照里在一个事务中导入用户、设置、工作区、执行环境、MCP 服务器、定时任务、记忆和每个会话的日志，旧文件原样留着；旧引擎没结束的轮次以 interrupted 结束，不重跑。`d43d78b`（v0.17.2）去掉了这个导入：现在只有旧库的 `Home` 打开后是空的，要带过旧数据得先用 v0.16.1 到 v0.17.1 之间的版本打开一次（从代码推断）。
