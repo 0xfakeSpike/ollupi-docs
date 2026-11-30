@@ -56,7 +56,7 @@ flowchart TD
 
 主进程和渲染进程之间的契约是 `apps/desktop/src/shared/ipc.ts`：通道名和 `DesktopApi` 接口，两边都 import，改动在两端都过类型检查。
 
-`src/shared/generated/backend-skills.ts` 里的 `SkillFolder` 是另一份生成的类型，描述 `ollupid --read-skill` 的输出，来源是 sidecar 打印的 JSON Schema，见 [配置的实现](/zh/desktop/config#config-generate)。
+技能的文件导入由 Desktop 主进程处理，技能的存取使用 `@ollupi/protocol` 的网关类型。见[协议类型](/zh/desktop/config#协议类型)。
 
 ## 数据从引擎事件到界面
 
@@ -139,7 +139,7 @@ sequenceDiagram
 
 引擎是多用户的，桌面端的身份就是引擎 store 里的用户：每个身份有自己的会话、记忆、待办、技能、设置和中枢，模型目录所有身份共用。连接的 token 是 `<密钥>.<身份>`，所以一条连接永远是某一个身份，没有匿名连接；token 里的身份必须是 store 里已有的用户。新的数据目录启动时 sidecar 建第一个身份 `default`，之后的由运营者经网关 `user/create` 建。
 
-一个窗口一次用一个身份，这台 Mac 选的是哪个记在主进程的 `profile.json`；切换身份时渲染进程用新 token 重连，后端不重启。中枢以同一个身份调用引擎，所以中枢和桌面看到的是这个身份的同一批会话和同一份待办。网关按用户留连接，每个用户最多 4 条（`gateway.DefaultConnections` 的 `PerKey`），再多会顶掉最早的一条。身份怎样认、谁能管理，见[配置的实现](/zh/desktop/config#运营者和身份)；引擎的多用户和分片见 [分片](/zh/engine/sharding)。
+一个窗口一次用一个身份，所选身份随服务器记录保存在 Desktop 设置库；切换身份时渲染进程用新 token 重连，后端不重启。中枢以同一个身份调用引擎，所以中枢和桌面看到的是这个身份的同一批会话和同一份待办。网关按用户留连接，每个用户最多 4 条（`gateway.DefaultConnections` 的 `PerKey`），再多会顶掉最早的一条。身份怎样认、谁能管理，见[配置的实现](/zh/desktop/config#运营者和身份)；引擎的多用户和分片见 [分片](/zh/engine/sharding)。
 
 ## 代码位置
 

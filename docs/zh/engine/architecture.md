@@ -125,9 +125,8 @@ flowchart TD
 h, err := host.New(ctx, host.Config{
 	Home: home, Name: "ollupi",
 	Permissions: policy.Settings{ApprovalPolicy: string(policy.Never)},
-	Sandboxes: map[string]sandbox.Provider{"local": sandbox.Local{
-		Dir: filepath.Join(home, "users"), Config: sandbox.Config{Mode: string(sandbox.ModeFullAccess)}}},
-	Sandbox: "local",
+	Sandboxes: map[string]sandbox.Provider{"harness": harnessbox.Provider{Dir: filepath.Join(home, "users")}},
+	Sandbox: "harness",
 })
 if err != nil {
 	log.Fatalf("eval: %v", err)

@@ -1,18 +1,11 @@
 # Workspaces and environments
 
-A workspace is the project folder a session (thread) belongs to; an environment is the machine on which a session's command and file tools run. Both are chosen at `thread/start` and never change after; a client manages them with `workspace/*` and `environment/*`. How workspaces and environments map onto sandboxes inside the engine is on [workspace](/engine/workspace) and [extension points](/integrate/extend).
+A project workspace identifies a GitHub repository. The environment determines where its session runs commands and reads or writes files. Each environment can clone the repository on first use and reuse its own checkout afterward.
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every method, notification, type and real message, is [in Chinese](/zh/integrate/protocol/workspaces).
-:::
+- Register a repository through `workspace/add` with `githubUrl`. An optional `path` imports an existing folder in the selected environment.
+- Use `workspace/linkRepository` to link an existing project without losing its folder or conversation history.
+- Use `thread/start` with `workspaceId` and `environmentId` to start a session in the selected environment. The session retains that environment.
+- Use `workspace/resolve` with the same IDs to get the checkout path. Pass that environment to file, Git, and terminal operations as well.
+- Use `environment/list` to discover the available sandbox providers. An operator can see an endpoint and its token status when the provider exposes that metadata.
 
-The full page covers:
-
-- Concepts and state: deduplicated folders, archiving, `local` and `machine` environments, the kinds of workspace (`project` and `hub`)
-- Typical flows
-- Workspace methods: `list`, `add`, `rename`, `move`, `archive`, `setKind`, `updatePermissions`, `updateInstructions`, `updateProviders`
-- Environment methods: `list`, `add`, `rename`, `delete`
-- Notifications
-- Types: `WorkspaceRow`, `EnvironmentRow`, `EnvironmentKind`, `WorkspaceKind` and `WorkspaceProviders`, parameter types
-- Errors and limits
-- Code locations
+See the [Chinese API reference](/zh/integrate/protocol/workspaces) for row types, notifications, and the remaining workspace and environment methods.

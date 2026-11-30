@@ -4,8 +4,8 @@
 
 ## 为什么这样设计
 
-- **工作区是某个环境里的路径，不是本机路径。** 添加和每次调用都在工作区所在环境的 Box 里校验、解析目录，见[设计决策 1](/zh/reference/decisions#_1-池化-runtime)；代价是每次调用多一次往返。同一个路径在两个环境里是两个文件夹，所以工作区记着自己属于哪个环境，里面的会话也就在那个环境里运行。
-- **数据挂在工作区 ID 上。** 会话、记忆、定时任务记的是 ID，`workspace/move` 只改根目录。
+- **工作区和执行环境分别选择。** 同一个 GitHub 项目可以在多个环境运行，每个环境各自保存检出副本。
+- **数据挂在工作区 ID 上。** 会话、记忆和定时任务都通过这个 ID 关联项目。
 - **约定和工具取舍跟着项目走。** 项目约定写进 `Instructions`，哪些 provider 的工具可用也按工作区设，不用改部署配置。
 - **只归档，不删除。** 归档后开不了新会话和新的一轮，数据都留着。
 - **权限多一层，按项目区分。** 一个项目里批准的"总是允许"不影响别的项目，见[权限分层](/zh/engine/permissions#权限分层)。
@@ -17,9 +17,9 @@
 
 ### 一个工作区是什么
 
-`account.Workspace` 记 ID、`Name`、所在的执行环境 `Environment`、根目录 `Root`、类型 `Kind`、说明 `Instructions`、provider 取舍 `Providers`、权限设置 `Settings` 和归档时间 `Archived`。根目录是那个环境的 Box 里规范化后的绝对路径；同一个用户在同一个环境里不会有两个指向同一文件夹的工作区（库里唯一的是用户、环境、根目录三者），同一个路径在两个环境里是两个工作区。工作区所在的环境之后不变，有工作区的环境不能删除，见[网关协议](/zh/integrate/protocol/workspaces#environment-delete)。
+`account.Workspace` 保存 ID、名称、GitHub 地址、种类、说明、提供方开关、权限和归档时间。导入本地已有目录时还保存原目录和对应的环境。通过仓库地址新建的项目可以没有固定目录。
 
-会话的工作区可以为空，界面上叫 general。会话的执行环境在开会话时定下（`app.newThread`）：在工作区里的会话用工作区的环境，`thread/start` 同时给了另一个环境时拒绝（`ErrInvalidEnvironment`）；不在工作区的会话用指定的环境，没指定时用用户的第一个环境。子 agent 继承父会话的工作区、执行环境和权限设置（`run.launch`）。
+新会话为项目选择一个执行环境。没有指定项目时，会话使用所选环境自带的临时工作区。没有指定环境时优先使用导入目录所在环境，其次使用用户的第一个环境。会话和子 agent 保留创建时的环境。
 
 ### 说明、provider 与类型
 
@@ -29,9 +29,8 @@
 | --- | --- | --- |
 | `workspace/updateInstructions` | `instructions` | 去首尾空白；超过 20000 字符（`maxInstructionsRunes`）报错 |
 | `workspace/updateProviders` | `enabled[]`、`disabled[]` | 名字必须是用户能看到的 provider，否则 `policy.ErrInvalidSettings` |
-| `workspace/setKind` | `kind` | `project` 或 `hub`；设成 hub 要部署开着 hub，且没有另一个 hub |
 
-三个方法都在 `app/owned.go`，改完在 `workspace/changed` 里发出新的 `WorkspaceRow`。
+两个方法都在 `app/owned.go`，改完在 `workspace/changed` 里发出新的 `WorkspaceRow`。
 
 **说明进系统提示词。** 非空的 `Instructions` 由 `run.input` 交给 `prompt.System`，在角色规则之后成为 `# WORKSPACE INSTRUCTIONS` 一节，所有角色（含子 agent）都有；它只是提示词，不参与权限判定，见[系统提示词](/zh/engine/context#系统提示词)。
 
@@ -39,17 +38,15 @@
 
 ### hub 工作区
 
-`Kind` 只有 `project`（`account.ProjectWorkspace`）和 `hub`（`account.HubWorkspace`）（`account.WorkspaceKinds`），新建的都是 project，`workspace/add` 不收类型参数。
-
-hub 是部署开关：`host.Config.Hub` 为真时宿主才把 `hub` provider 加进内置工具，关着时设成 hub 报 `ErrNoHub`（`noHub`，`-32021`）。一个用户只能有一个 hub：`SetWorkspaceKind` 在同一事务里读这个用户的全部工作区，发现有另一个 `kind = hub` 就报 `ErrSecondHub`（`secondHub`，`-32020`），不看归档时间。
+工作区种类为 `project`、`scratch` 或 `hub`。部署启用 hub 工具时，`workspace/startHub` 首次在第一个环境为用户创建中枢，后续返回同一个工作区。
 
 hub 里的会话以 `hub-main-agent` 运行：`app.queue`（`app/turns.go`）在会话属于 hub 工作区、且自己没有角色时选它。`HubMain` 是主 agent，`Own` 层去掉 `subagents` 和 `browser`，其余 provider（含工作区工具）照用户和工作区设置来，规则要求它把命令和文件限制在这个工作区的文件夹里。工具来自 `hub` provider：`list_workspaces`、`start_conversation`、`send_message`、`list_conversations`、`read_conversation`、`add_todo`、`update_todo`、`list_todos`。它把任务交给项目工作区里的会话（不能交给另一个 hub），再读回进展，见 [hub 工作区](/zh/engine/hub)。
 
 ### 添加
 
-`workspace/add` 调到 `app.AddWorkspace(ctx, user, environment, path, name)`，限时 1 分钟：`environment` 为空时是用户的第一个环境；在这个环境的 Box 里用 `Box.Directory(path)` 规范化并确认路径存在、是目录（失败 `ErrInvalidPath`，协议上 `-32602`）；`name` 为空时取目录名，去掉首尾空白后 1 到 120 个字符；`Box.Same` 判断文件夹是否已加过，只和同一个环境里的工作区比，经不同链接到达的同一个文件夹算同一个。
+`workspace/add` 保存 GitHub 仓库地址。传入 `path` 时，Ollupi 通过对应环境的 `Box.Directory` 校验已有目录。也可以用 `workspace/linkRepository` 给旧项目补上仓库链接。
 
-同一个环境里的同一个文件夹已有工作区时复用它：没有就新建一个（`Kind` 是 `project`），未归档的原样返回、`name` 不生效，已归档的先取消归档。
+环境首次使用项目时，Ollupi 通过该环境的沙箱，在根目录下的 `repositories/<owner>/<repo>` 检出仓库。已有匹配仓库的检出时复用。导入的目录在原环境继续使用。私有仓库的 GitHub 凭据需要在执行检出的 runner 或 Cloudflare 沙箱中可用。
 
 ### 一轮里的工作区
 
@@ -57,9 +54,9 @@ hub 里的会话以 `hub-main-agent` 运行：`app.queue`（`app/turns.go`）在
 
 ### 工具怎样用工作区
 
-每次调用先由 `dirs.go` 算出 Box 和根目录：经 `Options.Boxes(ctx, caller.User, caller.Environment)` 取会话所在环境的 Box，失败时报 `workspace: the environment of the conversation: ...`。`Root` 为空（general）时根目录是 `Box.Roots()`；否则用 `Box.Directory(Root)` 解析，不等于 `Root` 就报错，让用户重新添加，再过 `Box.Check(Root)`。
+每次调用先由 `dirs.go` 算出 Box 和根目录：经 `Options.Boxes(ctx, caller.User, caller.Environment)` 取会话所在环境的 Box，失败时报 `workspace: the environment of the conversation: ...`。临时工作区的根目录来自 `Box.Roots()`；否则用 `Box.Directory(Root)` 解析，不等于 `Root` 就报错，让用户重新添加，再过 `Box.Check(Root)`。
 
-| | 在工作区里 | 不在工作区 |
+| | 项目工作区 | 环境自带的临时工作区 |
 | --- | --- | --- |
 | 相对路径的基准 | 工作区根目录 | `Box.Roots()` 的第一个 |
 | 工具显示的路径 | 根目录之内相对工作区根，之外绝对 | 绝对路径 |
@@ -73,7 +70,7 @@ hub 里的会话以 `hub-main-agent` 运行：`app.queue`（`app/turns.go`）在
 
 ### 归档与搬家
 
-归档的工作区不能再开新会话，会话也不能再开始新的一轮（`account.ErrWorkspaceArchived`，协议上 `-32014`），数据还在，取消归档或重新添加同一个文件夹就恢复。`workspace/move` 经工作区所在环境的 `Box.Move` 把文件夹搬到已存在的空文件夹，再改根目录；工作区里还有没结束的轮次时拒绝（`ErrWorkspaceBusy`），因为那些轮次的调用里写着旧路径。
+归档的工作区不能再开新会话，会话也不能再开始新的一轮（`account.ErrWorkspaceArchived`，协议上 `-32014`），数据还在，取消归档或重新添加同一个仓库就恢复。已有导入目录的项目可用 `workspace/move` 经目录所在环境的 `Box.Move` 把文件夹搬到已存在的空文件夹，再改根目录；工作区里还有没结束的轮次时拒绝（`ErrWorkspaceBusy`），因为那些轮次的调用里写着旧路径。
 
 ### 别处怎样用工作区
 

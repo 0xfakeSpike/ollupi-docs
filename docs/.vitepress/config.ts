@@ -153,7 +153,7 @@ const sections: Record<string, Group[]> = {
       zh: '结构',
       items: [
         { en: 'Desktop architecture', zh: '桌面端架构', link: 'desktop/architecture' },
-        { en: 'Sidecar backend', zh: 'Sidecar', link: 'desktop/sidecar' },
+        { en: 'Local runtime', zh: '本机运行时', link: 'desktop/sidecar' },
         { en: 'Main process', zh: '主进程', link: 'desktop/main-process' },
         { en: 'Renderer', zh: '渲染进程', link: 'desktop/renderer' },
         { en: 'Configuration internals', zh: '配置的实现', link: 'desktop/config' },

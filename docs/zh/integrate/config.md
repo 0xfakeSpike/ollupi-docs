@@ -16,7 +16,7 @@
 | `Tools` | `[]kit.Provider` | nil，只有内置工具 | 所有用户共有的工具 provider，接在内置工具前面，每个用户的注册表里还有他自己的 MCP 服务器。命令与文件（`workspace`）、网页（`web`）工具是内置的，不要再放进来，否则每一轮都因 provider 重名失败。见[扩展点](/zh/integrate/extend#自己的工具) |
 | `Allowlist` | `[]string` | nil，全部可见 | 非 nil 时只有名单里的工具对模型可见，内置工具也要列上；空切片表示一个工具都没有。名单里不存在的名字被忽略 |
 | `Permissions` | `policy.Settings` | 审批策略 `on-request`，没有规则 | 权限分层里最底下的部署层，所有用户共用。启动时只查语法；规则提到不存在的工具要到运行时才报错，见[启动校验](/zh/integrate/embed#启动校验与常见错误)和[审批与权限](/zh/engine/permissions) |
-| `Sandboxes` | `map[string]sandbox.Provider` | 必填，至少一个 | 部署提供的沙箱，键是提供者 ID（客户端在 `environment/add` 里用它）。用户的每个执行环境是其中一个提供者的一个沙箱，命令、文件、工作区、附件来源、MCP 服务器都经环境的 Box。本机用 `sandbox.Local`，云沙箱自己实现，见[扩展点](/zh/integrate/extend#云沙箱)和[提供者与执行环境](/zh/engine/sandbox#提供者与执行环境)。为空时 `host.New` 失败 |
+| `Sandboxes` | `map[string]sandbox.Provider` | 必填，至少一个 | 部署提供的沙箱，键是提供者 ID（客户端在 `environment/add` 里用它）。用户的每个执行环境是其中一个提供者的一个沙箱，命令、文件、工作区、附件来源、MCP 服务器都经环境的 Box。使用已配置的 Mac runner 或 Cloudflare bridge，也可实现自定义 provider，见[扩展点](/zh/integrate/extend#云沙箱)和[提供者与执行环境](/zh/engine/sandbox#提供者与执行环境)。为空时 `host.New` 失败 |
 | `Sandbox` | `string` | 必填 | 每个用户的第一个环境是哪个提供者的沙箱，必须是 `Sandboxes` 的一个键，否则 `host.New` 失败。用户建出来时就带这个环境，名字取提供者的 `Name()`，删不掉；没有指定环境的会话、工作区、MCP 服务器和附件都用它 |
 | `Commands` | `workspace.Config` | 零值，用下面的默认 | 所有环境共用的命令设置：`CommandTimeoutSec`（默认 30 秒）、`MaxCommandTimeoutSec`（默认 `max(600, CommandTimeoutSec)`，模型能要的最长超时）、`CommandBlacklist`（命中就拒绝）。超时调大，卡住的命令占着这一轮更久；调小，长的构建和测试被杀掉。命令的模式、网络、可写目录这些限制是提供者的配置，不在这里，见[沙箱](/zh/engine/sandbox#三种模式) |
 | `SkillsDir` | `string` | 空，不开技能 | 技能目录，下面按角色分子目录（`<SkillsDir>/<角色>/<技能>/SKILL.md`）。启动时检查，不合规时 `host.New` 失败 |
