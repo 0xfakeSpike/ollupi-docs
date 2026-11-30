@@ -192,7 +192,7 @@ func runShard(ctx context.Context, id, home, listen, advertise string, cat catal
 }
 ```
 
-在一台机器上起一个路由器、两个分片、分片 `s1` 的一个备用（构建要带 `-tags sqlite_fts5`）：
+在一台机器上起一个路由器、两个分片、分片 `s1` 的一个备用（构建要带 `-tags sqlite_fts5`）。环境变量由这段嵌入程序自行读取。独立运行 `ollupi serve` 时，Cloudflare 连接来自数据目录的 `data/sandbox-settings.sqlite`。
 
 ```sh
 export OLLUPI_TOKENS="tok-a=alice,tok-b=bob" OPENAI_API_KEY=...
