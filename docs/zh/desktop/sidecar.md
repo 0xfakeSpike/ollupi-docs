@@ -4,9 +4,9 @@ Desktop 连接本机或远程的 Ollupi。点「在这台 Mac 上开始」时，
 
 ## 启动参数
 
-本机 Ollupi 监听 `127.0.0.1:59188`，Mac Sandbox 监听 `127.0.0.1:59191`。Desktop 为本机网关生成 token，并复用配置表中保存的 runner token。开发构建可用 `OLLUPI_DEV_ENGINE_PORT` 和 `OLLUPI_DEV_SANDBOX_PORT` 换用隔离端口，`OLLUPI_HOME` 可指定数据目录。
+本机 Ollupi 默认监听 `127.0.0.1:59188`，Mac Sandbox 默认监听 `127.0.0.1:59191`。Desktop 为本机网关生成 token。开发构建可用 `OLLUPI_DEV_ENGINE_PORT` 和 `OLLUPI_DEV_SANDBOX_PORT` 换用隔离端口，`OLLUPI_HOME` 可指定数据目录。
 
-Ollupi 运行时的工作区和会话数据保存在 `~/.ollupi`。Cloudflare bridge 和 Mac runner 的 URL 与 token 保存在 `~/.ollupi/data/sandbox-settings.sqlite` 的 `sandbox_endpoints` 表，文件权限为 `0600`。独立 Ollupi 读取同一张表，并跳过 Desktop 回环记录。token 以明文保存。
+Ollupi 运行时的工作区和会话数据保存在 `~/.ollupi`。配置为持久化的 Cloudflare bridge 和独立 Mac runner 连接保存在 `~/.ollupi/data/sandbox-settings.sqlite` 的 `sandbox_endpoints` 表，文件权限为 `0600`。token 以明文保存。
 
 ## 握手
 
@@ -14,11 +14,15 @@ Ollupi 运行时的工作区和会话数据保存在 `~/.ollupi`。Cloudflare br
 
 ## 启动顺序
 
-Desktop 从配置表取得 runner token，启动 runner 后做带 token 的健康检查。Ollupi 启动时读取表中的回环地址和 token。Ollupi 就绪后，Desktop 重载窗口并连接网关。切换到外部服务器或退出应用时，Desktop 停止它管理的本机进程。
+Desktop 启动 runner 后做带 token 的健康检查，再将回环地址和 token 作为本次运行的连接参数传给 Ollupi。Ollupi 就绪后，Desktop 重载窗口并连接网关。切换到外部服务器或退出应用时，Desktop 停止它管理的本机进程。
 
 ### 这台机器
 
-Desktop 为已有本机环境使用 runner 的回环接口并沿用原有工作区路径。独立部署的 Mac runner 在 `mac-workspace` 模式支持 GitHub 工作区的检出、命令和文件操作，在 `mac-jobs` 模式支持预配置作业和工作区文件读取。Cloudflare 环境在 bridge 凭据加载后才会出现在可选列表里。
+打开「设置 → 环境 → Sandbox 服务」，选择服务类型，再一起保存 URL、token 和 Sandbox 基目录。三项设置按服务保存在 `sandbox_endpoints` 表中，基目录对应 `root_path`。
+
+本机 Mac Sandbox 可以用文件夹选择器，token 留空会沿用已保存的值，首次保存时自动生成。新配置在下次启动本机 Ollupi 时生效。自动检出的仓库位于基目录下的 `<用户 ID>/<环境 ID>/repositories/<owner>/<repo>`。Cloudflare 的基目录位于容器的 `/workspace` 下，保存时会重启本机 Ollupi。Ollupi 的数据目录由 `OLLUPI_HOME` 决定。
+
+本机和独立部署的 Mac runner 使用相同的 `mac-workspace` 接口，支持 GitHub 工作区检出、命令和文件操作。交互式终端由 runner 配置开启，Desktop 为它启动的回环 runner 启用这项能力。本机环境的基目录沿用 `~/.ollupi/users`。Cloudflare 环境在 bridge 凭据加载后才会出现在可选列表里。
 
 ### MCP 服务器
 
@@ -34,4 +38,4 @@ Desktop 主进程读取用户选择的技能文件夹，界面通过 Ollupi 网�
 | --- | --- |
 | Desktop | `apps/desktop/src/main/localServer.ts` 启动和停止本机进程，`backend/cloudflare.ts` 保存 bridge 配置 |
 | Ollupi | `cmd/ollupi` 启动网关，`sandbox/macrunner` 和 `sandbox/cloudflare` 连接外部提供者 |
-| Mac Sandbox | `main.go` 提供独立 runner，`desktop.go` 处理 Desktop 回环接口 |
+| Mac Sandbox | `main.go` 启动 runner，`/v1/workspaces/` 提供环境、工作区和终端接口 |

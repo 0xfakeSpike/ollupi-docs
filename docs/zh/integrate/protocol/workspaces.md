@@ -267,7 +267,7 @@ ID 和时间精度不一，是因为升级到 v0.12.0 时 migration 0007 在 SQL
 
 ### SandboxProviderRow
 
-`id` 和 `name` 标识提供者。`existingOnly` 表示只可用于已有环境。管理员可以收到 `endpoint` 地址和 `tokenConfigured` 状态。响应里没有 token 值。
+`id` 和 `name` 标识提供者。`providers` 列出当前可用的提供者。管理员可以收到 `endpoint` 地址、`tokenConfigured` 状态，以及提供者声明的 Sandbox 基目录 `rootPath`。响应里没有 token 值。
 
 ### WorkspaceKind 和 WorkspaceProviders
 
