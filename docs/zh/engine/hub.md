@@ -12,15 +12,15 @@
 
 ## 部署开关与工作区
 
-中枢是部署时的开关：`host.Config.Hub` 为真，宿主才注册 hub 工具；桌面端的内置宿主一直打开。开关关着时创建 hub 工作区会得到 `noHub`（-32021）。
+中枢是部署时的开关：`host.Config.Hub` 为真，宿主才注册 hub 工具；Desktop 启动的本地 Ollupi 会启用该功能。开关关着时创建 hub 工作区会得到 `noHub`（-32021）。
 
-工作区有两种 `kind`：`project` 和 `hub`，新建的工作区都是 `project`，用 `workspace/setKind` 改。一个用户最多有一个 hub 工作区，再改第二个会得到 `secondHub`（-32020），错误信息是让对方先把现有的改回项目工作区；被归档的 hub 也算数，因为它仍然是那个用户唯一的 hub。改回 `project` 之后，hub 工作区原来那个文件夹和里面的会话都还在，只是会话重新由普通的主 agent 回答。
+部署通过 `workspace/startHub` 打开中枢。第一次在用户第一个环境建出中枢目录，之后返回同一个中枢工作区。已归档的中枢会恢复。
 
 hub 工作区和别的项目一样是一个真文件夹：它可以有自己的说明（`workspace/updateInstructions`，最多 20 000 字），说明会写进其中会话的系统提示；它的根目录也可以放文件。它也会出现在“列工作区”的结果里，`kind` 是 `hub`，但它不能作为派活的目标。
 
 ## 中枢的会话
 
-在 hub 工作区里开的会话由 `hub-main-agent` 回答。角色在轮次排队时写进 `TurnQueued`，之后不再变；所以把 hub 工作区改回项目工作区，已经在跑的会话仍然以 hub 主 agent 跑完。
+在 hub 工作区里开的会话由 `hub-main-agent` 回答。角色在轮次排队时写进 `TurnQueued`。
 
 这个角色有两处不同：
 
@@ -62,7 +62,7 @@ hub 工作区和别的项目一样是一个真文件夹：它可以有自己的�
 - 中枢的会话里没有子 agent，需要并行时它只能开更多项目会话。
 - 中枢能看到用户所有的会话，不限于它自己派出去的；`list_conversations` 不给参数时默认只看自己派出去的，是为了不让列表变成全部历史。
 - 读会话有截断：回答 600 字、消息 4 000 字、条目只留三种。要完整内容得让那个会话自己总结。
-- hub 工具由宿主注册，开关关着时协议层没有这些工具，`workspace/setKind` 改成 `hub` 会被拒绝。
+- hub 工具由宿主注册，开关关着时协议层没有这些工具，`workspace/startHub` 会被拒绝。
 
 ## 代码位置
 
@@ -70,10 +70,10 @@ hub 工作区和别的项目一样是一个真文件夹：它可以有自己的�
 |---|---|
 | `host/host.go` | `Config.Hub`；为真时把 `hub.Provider` 加进内置工具 |
 | `account/account.go` | `WorkspaceKind`：`ProjectWorkspace`、`HubWorkspace`；`Instructions` 的 20 000 字上限 |
-| `app/owned.go` | `SetWorkspaceKind`、`UpdateWorkspaceInstructions`；`ErrNoHub`、`ErrSecondHub` |
+| `app/owned.go` | `StartHub`、`UpdateWorkspaceInstructions`；`ErrNoHub` |
 | `app/turns.go` | hub 工作区里的轮次用 `agent.HubMain` |
 | `agent/agent.go` | `HubMain` 角色：`Without` 子 agent 和浏览器，allow `start_conversation`、`send_message` |
 | `agent/rules.go` | `hubMainRules`：规划、派活、看进展、维护待办 |
 | `tool/builtin/hub/hub.go` | 八个工具的 schema 与实现；600/4 000 字截断、50/20 条上限 |
 | `app/todos.go`、`app/todos_import.go` | 待办的增改查；旧 `TODO.md` 的导入 |
-| `gateway/protocol.go` | `workspace/setKind`、`workspace/updateInstructions`、`todo/*`；错误码 `noHub`、`secondHub` |
+| `gateway/protocol.go` | `workspace/startHub`、`workspace/updateInstructions`、`todo/*`；错误码 `noHub` |

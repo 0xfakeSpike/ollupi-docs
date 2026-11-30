@@ -95,9 +95,9 @@ v0.12.1 时宿主不配 `BoxFor` 就让所有用户共用 `sandbox.Here()`；v0.
 - **批准之后改的规则管不到已批准的调用。** 判定只在调用写下时做一次，等审批期间加的 deny 规则拦不住随后批准的调用。
 - **读几乎不设限。** Seatbelt 规则是 `(allow file-read*)` 加禁读路径，读取工具只查禁读路径（`CheckRead`），三档下都不问用户。禁读名单之外的文件，比如用户的文档目录，命令和读取工具都能读到。数据能不能出去取决于网络，见下条。
 - **`web_fetch` 不受沙箱的域名名单约束。** 请求经会话所在环境的 Box 发出（`Box.Transport()`）：本机是跟随系统代理的 `machineTransport`，云沙箱是 `PublicTransport`；它只用 `CheckPublic` 拦回环和私有地址，不看 `Domains`（`tool/builtin/web/web.go`）。请求从哪里出去、能不能到内网，由用户机器的网络决定。见[本机请求走系统代理](/zh/engine/sandbox#本机请求走系统代理)。
-- **本机沙箱只有 macOS 实现。** 本机沙箱是 Seatbelt，非 macOS 上 `read-only` 和 `workspace-write` 直接报错，只能用 `full-access`。云沙箱提供者还没有：`Machine` 的实现只在测试里。见[设计决策 20](/zh/reference/decisions#_20-seatbelt-沙箱)和[云沙箱接入点](/zh/engine/sandbox#云沙箱接入点)。
+- **macOS 沙箱由独立 runner 执行。** Ollupi 通过 provider 连接 Mac runner 或 Cloudflare bridge。见[沙箱](/zh/engine/sandbox)。
 - **网络过滤靠本地代理，管不到不走代理的程序。** Seatbelt 不能按域名过滤，所以配了 `Domains.Allowed` 时内核只放行到本地代理端口，代理按域名放行。不读代理环境变量的程序连不上网，而不是绕过去；只开网络、不配 `Domains.Allowed` 时外网全开。见[网络](/zh/engine/sandbox#网络)。
-- **本机提供者的环境不隔开读。** `sandbox.Local` 的每个环境只是本机的一个文件夹，命令只能写自己的环境文件夹和工作区，但读规则对所有用户相同，禁读名单之外的别人的环境文件夹也读得到；全权的命令更不受限。多用户部署要用每个环境一台机器的云沙箱提供者。
+- **macOS 工作区路径本身不提供读隔离。** 能读哪些目录由 runner 的禁读规则约束。多用户部署可选择有独立容器的 Cloudflare 提供者。
 - **脱敏只认得出写好的模式。** `pkg/redact` 识别私钥、AWS 访问密钥、GitHub 令牌、`sk-` 开头的密钥、Google API 密钥、Slack 令牌、Bearer 令牌、JWT、身份证号、银行卡号、手机号、邮箱、IPv4 和 MAC 地址。其他形式的敏感值原样发给模型，比如姓名、地址、密码。图片不处理。见[识别类型](/zh/engine/redaction#识别类型)。
 - **同分片用户的隔离靠代码。** 没有进程或库的边界，漏掉一处入口检查就能读到别人的数据。现有的保证来自入口检查和功能测试，比如 `store/sqlite/owned_test.go` 的 `TestWhatAUserOwnsIsTheirsAlone`、`tool/mcp/users_test.go` 的 `TestEachUsersServersRunInTheirMachine`；多用户下的调度隔离靠 `UserSlots` 和每用户的模型密钥，测量见[多用户](/zh/benchmarks/#多用户)。
 - **提示注入没有专门的识别。** 工具结果、网页内容原样进入上下文（经脱敏），引擎不区分"数据"和"指令"，后果由权限和沙箱限制。
@@ -117,7 +117,8 @@ v0.12.1 时宿主不配 `BoxFor` 就让所有用户共用 `sandbox.Here()`；v0.
 | ollupi | `account/account.go` | 权限分层：部署、用户、工作区、会话 |
 | ollupi | `run/tools.go` | 每个调用的判定 |
 | ollupi | `tool/builtin/workspace/execution.go`、`files.go`、`prepared.go` | 冻结命令和文件修改、执行前核对 |
-| ollupi | `pkg/sandbox` | `Box`、`Provider`、`Local`、Seatbelt、网络代理、`Machine`、`Remote` |
+| ollupi | `pkg/sandbox`、`sandbox/macrunner`、`sandbox/cloudflare` | 沙箱接口和外部服务连接 |
+| ollupi-sandbox-macos | `sandbox/` | Seatbelt 策略、进程和网络代理 |
 | ollupi | `environment` | 按执行环境打开和共用 Box |
 | ollupi | `pkg/redact` | 识别、占位符、还原 |
 | ollupi | `run/model.go` | 模型请求的脱敏和还原 |

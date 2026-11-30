@@ -1,20 +1,9 @@
-# Sidecar backend
+# Local Ollupi and Mac Sandbox
 
-`ollupid` is the desktop app's backend. It is a Go executable that assembles the ollupi engine and serves the gateway on a loopback port. The engine is a library with no entry point, and it does not read configuration files; the sidecar takes care of that. The Electron main process starts it, reads one line of handshake and hands the address to the interface. The sidecar's `go.mod` pins the engine version, currently `v0.31.0`.
+**Start on this Mac** runs two bundled processes. Ollupi listens on `127.0.0.1:59188` and Mac Sandbox on `127.0.0.1:59191`. Desktop checks the runner's authenticated health endpoint before starting Ollupi. The window connects to Ollupi over its WebSocket gateway and registers the device's browser tools.
 
-Besides running as a service, `ollupid` has a few one-off modes that the main process uses to validate configuration, read a skill folder for import and move an older configuration forward. There is one set of rules, the backend's own; the interface does not write them a second time.
+Remote mode connects to the selected Ollupi server. Desktop stops the local processes it manages on a server switch or when the app quits.
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every detail and code reference, is [in Chinese](/zh/desktop/sidecar).
-:::
+The `sandbox_endpoints` table in `~/.ollupi/data/sandbox-settings.sqlite` keeps the Cloudflare bridge and Mac runner connections. The file uses mode `0600` and stores tokens in plaintext. Standalone Ollupi reads the same database and skips the Desktop loopback row. Desktop uses the Mac runner's loopback API to reopen existing local workspaces at their saved paths. The standalone Mac runner supports GitHub checkouts, commands, and file operations in `mac-workspace` mode. The `mac-jobs` mode provides configured jobs and workspace file reads.
 
-The full page covers:
-
-- Command-line flags
-- Handshake
-- Start-up order
-- Assembling the engine
-- Start-up checks
-- Skills: the skills shipped with the app and given to a new profile, reading a folder for import, moving an older `skills_dir` into the store
-- Loading and validating configuration
-- Host abilities
+See the [Chinese page](/zh/desktop/sidecar) for implementation details.

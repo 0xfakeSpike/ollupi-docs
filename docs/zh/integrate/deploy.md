@@ -22,7 +22,7 @@
 
 ## 最小的多进程部署
 
-下面是一个二进制、三种角色：`-role router` 起路由器，`-role callout` 起负载均衡器的 callout，`-role shard` 起分片进程。同一个分片起两次就是一主一备。这段代码对着引擎 v0.17.2 编译并通过 `go vet`（沙箱一项之后改成了 `Sandboxes`、`Sandbox`，这一处没有重新编译）；v0.17.1 时在一台机器上按下面的命令跑过：路由、放置、错分片拒绝、`kill -9` 后接管、正常退出后交接都和本页描述一致（callout 只编译过，没有接负载均衡器跑）。模型名和 limits 与[最小宿主](/zh/integrate/embed#最小宿主程序)相同。
+下面是一个二进制和三种角色。`-role router` 启动路由器，`-role callout` 启动负载均衡器回调，`-role shard` 启动分片。同一个分片启动两次时，一个持有租约，另一个等待接管。
 
 ```go
 package main
@@ -37,11 +37,11 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/auth"
 	"github.com/0xfakeSpike/ollupi/catalog"
 	"github.com/0xfakeSpike/ollupi/gateway"
@@ -49,6 +49,7 @@ import (
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
 	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/0xfakeSpike/ollupi/sandbox/cloudflare"
 	"github.com/0xfakeSpike/ollupi/router"
 	"github.com/0xfakeSpike/ollupi/router/extproc"
 	"github.com/0xfakeSpike/ollupi/shard"
@@ -91,14 +92,14 @@ func main() {
 }
 
 // authenticate 只核对令牌属于谁；登录在 Ollupi 之外。示例从环境变量读 "令牌=用户,令牌=用户"。
-func authenticate(_ context.Context, token string) (string, error) {
+func authenticate(_ context.Context, token string) (auth.Identity, error) {
 	for pair := range strings.SplitSeq(os.Getenv("OLLUPI_TOKENS"), ",") {
 		t, user, ok := strings.Cut(pair, "=")
 		if ok && t != "" && t == token {
-			return user, nil
+			return auth.Identity{User: user}, nil
 		}
 	}
-	return "", auth.ErrUnknownToken
+	return auth.Identity{}, auth.ErrUnknownToken
 }
 
 func runRouter(ctx context.Context, listen string, cat catalog.Catalog) error {
@@ -144,21 +145,20 @@ func runShard(ctx context.Context, id, home, listen, advertise string, cat catal
 	}
 	member := &shard.Member{ID: id, Address: advertise, Accepting: true, Catalog: cat, TTL: 15 * time.Second}
 
+	bridge, err := cloudflare.New(cloudflare.Config{
+		BaseURL: os.Getenv("SANDBOX_API_URL"),
+		APIKey:  os.Getenv("SANDBOX_API_KEY"),
+	})
+	if err != nil {
+		return err
+	}
+
 	h, err := host.New(ctx, host.Config{
 		Home:   home,
 		Name:   "shard-" + id,
-		Models: []llm.Model{{Name: "gpt-5.2", Connection: "openai"}},
-		Connections: map[string]llm.Client{
-			"openai": llm.NewOpenAI("", os.Getenv("OPENAI_API_KEY"), 4, map[string]llm.Limits{
-				"gpt-5.2": {Context: 400_000, Output: 128_000},
-			}),
-		},
 		Permissions: policy.Settings{ApprovalPolicy: string(policy.OnRequest)},
-		Sandboxes: map[string]sandbox.Provider{"local": sandbox.Local{
-			Dir:    filepath.Join(home, "users"),
-			Config: sandbox.Config{Mode: string(sandbox.ModeFullAccess)},
-		}},
-		Sandbox: "local",
+		Sandboxes: map[string]sandbox.Provider{"cloudflare": bridge},
+		Sandbox: "cloudflare",
 		Gateway: &gateway.Options{
 			Authenticate: authenticate,
 			Admit:        member.Admit,
@@ -172,6 +172,14 @@ func runShard(ctx context.Context, id, home, listen, advertise string, cat catal
 
 	// 备用进程停在 Run 里，直到持有者退出或租约过期；拿到之后才监听。
 	return member.Run(ctx, h.Store, func(ctx context.Context) error {
+		if err := h.App.SetCatalog(ctx, []account.ModelProvider{{
+			ID: "openai", API: account.OpenAI, APIKey: os.Getenv("OPENAI_API_KEY"),
+			Models: []account.ProviderModel{{
+				Name: "gpt-5.2", Calls: 4, Limits: llm.Limits{Context: 400_000, Output: 128_000},
+			}},
+		}}); err != nil {
+			return err
+		}
 		ln, err := net.Listen("tcp", listen)
 		if err != nil {
 			return err
@@ -188,6 +196,7 @@ func runShard(ctx context.Context, id, home, listen, advertise string, cat catal
 
 ```sh
 export OLLUPI_TOKENS="tok-a=alice,tok-b=bob" OPENAI_API_KEY=...
+export SANDBOX_API_URL='https://<bridge>' SANDBOX_API_KEY='<bridge-token>'
 D=/srv/ollupi
 
 ./ollupi -role router -listen :8080 -catalog $D/catalog.sqlite &
@@ -209,7 +218,7 @@ D=/srv/ollupi
 | 绝对路径 | `Home` 和目录库路径都拼成 SQLite 的 `file:` URI，相对路径会失败：`storage: open run/catalog.sqlite: invalid uri authority: run` |
 | 进程守护 | 失去租约时 `member.Run` 取消 `serve` 的 ctx，等它返回，然后返回 `shard s1: store: a later holder of the shard writes to it now`，进程以错误退出。要靠 systemd 之类的守护把它重新拉起来，它重启后就成了新的备用 |
 
-示例里命令在分片自己的机器上不受限地跑（`full-access` 的 `sandbox.Local`，每个环境是 `<home>/users/<用户>/<环境 ID>`），只适合可以完全使用这台机器的用户；多用户部署要换成每个环境一台机器的云沙箱提供者，而且环境文件夹在分片的 `home` 下，备用进程接手后要看得到同样的文件，见[云沙箱](/zh/integrate/extend#云沙箱)。示例省掉的东西：`ClientFor` 这样的每用户资源（见[扩展点](/zh/integrate/extend)），`Member.Load`（不填时报 0，新用户只按用户数在两个候选里选），以及记忆模型。
+示例使用 Cloudflare 提供者。持有者和备用进程使用同一份分片数据和 bridge 配置，接管后按库里的环境状态找回沙箱。
 
 ::: info 演进
 v0.12.1 时，租约是 `agent.Config.Lease`，存在分片自己的库里（`shard_lease`），拿到租约的进程再调 `Catalog.Publish` 发布地址，分片网关用 `gateway.OnShard` 核对用户，错分片回 401。`93bec1a`（v0.13.0）把路由移进 `router` 包、按负载放置新用户，错分片改成 503；`68a4035`（v0.16.0）把租约移进目录库、和地址放在同一行，加上 epoch 围栏，`Publish` 随之消失，引擎不再知道分片，分片进程由 `shard.Member` 运行；`8874aa2` 把目录库换成 `catalog.Catalog` 接口，租约只按目录库的时钟判断。

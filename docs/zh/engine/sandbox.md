@@ -1,6 +1,6 @@
 # 沙箱
 
-沙箱决定模型的命令和文件操作能碰到什么。工具经 `sandbox.Box` 运行命令、读写文件；部署提供的每种沙箱是一个提供者（`sandbox.Provider`），用户的每个执行环境（environment）是某个提供者的一个沙箱。本机是其中一种提供者（`sandbox.Local`），它的 Box 是 `pkg/sandbox` 的 `Sandbox`，用 macOS Seatbelt（用 `sandbox-exec` 加一段规则跑进程）；云沙箱照同样的接口接入，它的机器由 `Remote` 包成 `Box`。权限决定要不要问用户，沙箱决定放行之后能做什么，见[审批与权限](/zh/engine/permissions)。
+沙箱决定模型的命令和文件操作能碰到什么。工具通过 `sandbox.Box` 调用环境；Ollupi 管理提供者和状态，独立的 Mac runner 执行 macOS Seatbelt，Cloudflare provider 调用 bridge。审批决定是否放行，沙箱约束放行后能做什么，见[审批与权限](/zh/engine/permissions)。
 
 ## 为什么这样设计
 
@@ -18,7 +18,7 @@
 | `Enforced`、`CanEscalate`、`Summary`、`Roots`、`Fingerprint` | 命令是否受限、能否给全权、写进系统提示词的规则、命令目录、规则指纹 |
 | `Check`、`CheckRead`、`CheckWrite`、`Transport` | 工具自己读写要过的规则（不经 Seatbelt）；替用户发请求，见[本机请求走系统代理](#本机请求走系统代理) |
 
-`sandbox.New(Config)` 建一个本机 `Sandbox`，要求至少一个命令目录（`Roots`）。`sandbox.Here()` 给的是 `full-access`、以主目录为根的本机 Box，测试里用它。工具不直接拿 Box，而是拿一个 `sandbox.Boxes`（`func(ctx, user, environment) (Box, error)`），按用户和会话的环境去取；一个工具单独使用时，`sandbox.Fixed(box)` 对谁都给同一个 Box。
+工具通过 `sandbox.Boxes` 按用户和会话环境获取 Box。单独使用工具时，`sandbox.Fixed(box)` 可给它一个固定 Box。
 
 ## 提供者与执行环境
 
@@ -33,7 +33,7 @@
 
 `sandbox.Env` 是提供者看到的一个环境：`User`、`ID`；`Config`，`Check` 认可过的设置；`State`，提供者上次留下的状态，比如云沙箱的 ID，沙箱还没建过时为 nil；`Keep`，在交出 Box 之前把新状态记下来，进程重启后 `Open` 凭它找回同一个沙箱。
 
-**本机是一个提供者。** `sandbox.Local{Dir, Folder, Config}` 的每个环境是本机的一个文件夹，默认是 `Dir/<用户>/<环境 ID>`；部署设了 `Folder` 时由它给出（返回空串仍用默认）：`Open` 建好这个文件夹，把它作为唯一的命令目录交给 `sandbox.New(Config)`，命令按 `Config` 的限制运行（三种模式见下）。它的名字是 `sandbox.LocalName`（`This computer`）；不收设置，非空的设置被 `Check` 拒绝（`sandbox: this machine takes no settings`）；不留状态；`Remove` 不删文件夹，里面的东西归用户。用户 ID 或环境 ID 不能当文件夹名（空、`.`、`..`、带路径分隔符）时 `Open` 报错。
+**macOS 由独立 runner 提供。** 远程 Mac Sandbox 接受预配置作业和工作区文件读取。Desktop 通过受鉴权的回环接口打开已有本机环境，沿用每个环境的工作区路径。
 
 **环境由 `environment.Boxes` 打开。** 宿主把提供者按 ID 放进 `host.Config.Sandboxes`，用 `host.Config.Sandbox` 指定每个用户的第一个环境是哪个提供者的沙箱；一个提供者都没有，或 `Sandbox` 不在其中时，`host.New` 失败。
 
@@ -182,11 +182,11 @@
 
 | 仓库 | 路径 | 职责 |
 | --- | --- | --- |
-| ollupi | `pkg/sandbox/box.go`、`sandbox.go` | `Box`、`ReadFile`、`Transport`、`Here`；`Config`、`New`、`Run`、`Summary` |
-| ollupi | `pkg/sandbox/provider.go` | `Provider`、`Env`、`Boxes`、`Fixed`、`Local` |
+| ollupi | `pkg/sandbox/contract.go`、`remote.go` | `Box`、`Machine`、`Remote`、`ReadFile` |
+| ollupi | `pkg/sandbox/contract.go`、`sandbox/macrunner/`、`sandbox/cloudflare/` | 提供者契约和两个外部 runner 客户端 |
 | ollupi | `environment/environment.go` | `environment.Boxes`：按环境打开、共用、关闭 Box，记提供者的状态 |
-| ollupi | `pkg/sandbox/policy.go`、`paths.go`、`seatbelt.go` 与三个 `.sbpl` | 模式、禁读路径、保护名、可写缓存、`validateRoot`；路径规范化；Seatbelt 规则 |
-| ollupi | `pkg/sandbox/proxy.go`、`domains.go`、`public.go`、`system_proxy.go` | 代理、域名规则、`CheckPublic` 与 `PublicTransport`、系统代理 |
-| ollupi | `pkg/sandbox/denials.go`、`process*.go`、`remote.go`、`files_*.go`、`env.go` | 拒绝原因与 `harmlessDenials`；运行与清理；`Remote`、按检查过的路径读写、两种环境变量 |
+| ollupi-sandbox-macos | `sandbox/policy.go`、`paths.go`、`seatbelt.go` 与三个 `.sbpl` | macOS 执行策略、路径规范化和 Seatbelt 规则 |
+| ollupi-sandbox-macos | `sandbox/proxy.go`、`domains.go`、`system_proxy.go` | macOS 代理、域名规则和系统代理 |
+| ollupi-sandbox-macos | `sandbox/denials.go`、`process*.go`、`files_*.go`、`env.go` | 拒绝原因、运行与清理、文件操作和环境变量 |
 | ollupi | `tool/builtin/workspace/config.go`、`tool.go`、`dirs.go`、`execution.go`、`claude.go`、`environment.go` | 超时与黑名单、按会话的环境取 Box、冻结命令、全权校验与执行、`claude` 的全权条件、`# ENVIRONMENT` 的文字 |
 | ollupi | `tool/builtin/web/web.go` | `web_fetch` 用会话环境的 Box、`CheckPublic`、30 秒超时、10 MiB 上限 |

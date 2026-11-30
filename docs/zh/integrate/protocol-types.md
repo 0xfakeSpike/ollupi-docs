@@ -78,7 +78,8 @@
 | `WorkspaceAddParams`、`WorkspaceRenameParams`、`WorkspaceMoveParams`、`WorkspaceArchiveParams`、`WorkspaceListResult`、`WorkspaceResult` | [工作区的方法](/zh/integrate/protocol/workspaces#工作区的方法) |
 | `WorkspaceRow` | [WorkspaceRow](/zh/integrate/protocol/workspaces#workspacerow) |
 | `WorkspaceKind` | [工作区的种类](/zh/integrate/protocol/workspaces#工作区的种类) |
-| `WorkspaceSetKindParams` | [workspace/setKind](/zh/integrate/protocol/workspaces#workspace-setkind) |
+| `WorkspaceLinkRepositoryParams` | [workspace/linkRepository](/zh/integrate/protocol/workspaces#workspace-linkrepository) |
+| `WorkspaceIDParams` | [workspace/resolve](/zh/integrate/protocol/workspaces#workspace-resolve) |
 | `WorkspaceInstructionsParams` | [workspace/updateInstructions](/zh/integrate/protocol/workspaces#workspace-updateinstructions) |
 | `WorkspaceProvidersParams`、`WorkspaceProviders` | [workspace/updateProviders](/zh/integrate/protocol/workspaces#workspace-updateproviders)；`WorkspaceProviders` 是 `{enabled?, disabled?}` |
 | `EnvironmentAddParams`、`EnvironmentRenameParams`、`EnvironmentDeleteParams`、`EnvironmentResult`、`EnvironmentListResult`、`EnvironmentChangedNotification` | [执行环境的方法](/zh/integrate/protocol/workspaces#执行环境的方法) |

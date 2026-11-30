@@ -67,7 +67,7 @@
 - **权限层**（layer）—— 一份可叠加的权限设置：部署、用户、工作区、会话各一层，角色还可以带自己的一层。代码：`policy.Layer`、`policy.Settings`、`account.Layers`。见 [审批与权限](/zh/engine/permissions)
 - **沙箱**（sandbox）—— 限制模型的命令和文件操作能碰到什么的机制。代码：`sandbox.New`、`sandbox.Box`。见 [沙箱](/zh/engine/sandbox)
 - **Box** —— 一个执行环境的命令运行与文件所在的地方，工具只经它访问系统。代码：`sandbox.Box`、`sandbox.Boxes`、`environment.Boxes`。见 [沙箱](/zh/engine/sandbox)
-- **沙箱提供者**（provider）—— 部署提供的一种沙箱，负责建出、找回和删除执行环境的沙箱；本机是其中一个。代码：`sandbox.Provider`、`sandbox.Local`、`host.Config.Sandboxes`。见 [提供者与执行环境](/zh/engine/sandbox#提供者与执行环境)
+- **沙箱提供者**（provider）—— 部署提供的一种沙箱，负责建出、找回和删除执行环境的沙箱；本机是其中一个。代码：`sandbox.Provider`、`host.Config.Sandboxes`。见 [提供者与执行环境](/zh/engine/sandbox#提供者与执行环境)
 - **Machine** —— 云沙箱的最小接口：跑一条命令，按路径读写；提供者用 `sandbox.Remote` 把它包成 Box。代码：`sandbox.Machine`、`sandbox.Remote`。见 [沙箱](/zh/engine/sandbox)
 - **全权**（full access）—— 让一条命令不受沙箱限制地运行：本机沙箱下由用户自己的账号直接执行，不由 Seatbelt 约束；接的远程沙箱不能给全权。`untrusted` 和 `on-request` 下必须单独批准，`never` 下直接运行，只有 deny 规则能拦住它。代码：`workspace.Prepared.Escalated`、`sandbox.Command.FullAccess`。见 [沙箱](/zh/engine/sandbox)、[审批与权限](/zh/engine/permissions)
 - **脱敏**（redaction）—— 发给模型前把敏感值换成占位符，回答回来再换回。代码：`redact.Redactor`（`pkg/redact`）。见 [脱敏](/zh/engine/redaction)

@@ -5,7 +5,7 @@ Ollupi 引擎是一个 Go 库，模块路径 `github.com/0xfakeSpike/ollupi`。�
 本页给要把引擎嵌进自己服务的后端工程师：一个能跑起来的最小宿主，和上线前要处理的几件事。分层与装配见[引擎架构](/zh/engine/architecture)，槽位（slot）调度与一轮（turn）怎样运行见[执行模型](/zh/engine/execution)。
 
 ```sh
-go get github.com/0xfakeSpike/ollupi@v0.26.2
+go get github.com/0xfakeSpike/ollupi@v0.35.14-beta.3
 ```
 
 引擎要用 SQLite 的 FTS5，构建和测试都要带 `-tags sqlite_fts5`（或设 `GOFLAGS=-tags=sqlite_fts5`）；不带时 `store/sqlite/fts5.go` 让编译直接失败。
@@ -41,7 +41,7 @@ flowchart TD
 |---|---|
 | 模型客户端 | `llm.NewOpenAI`、`llm.NewAnthropic`、`llm.NewGemini`，每个模型一条连接，放进 `Connections`；或自己实现 `llm.Client` |
 | 工具 | 命令和文件（`run_command`、读写文件、`glob`、`grep`）、网页、计划、提问、`load_tools`、子 agent、`context`、记忆、定时任务（有 `SkillsDir` 时还有技能）由 `host.New` 加上；自己的工具放进 `Tools` |
-| 沙箱 | `Sandboxes` 和 `Sandbox`，必填。每个用户的每个执行环境是一个提供者的一个沙箱：本机用 `sandbox.Local`（每个环境是 `Dir/<用户>/<环境 ID>` 这个文件夹，命令按它的 `Config` 受限），云沙箱自己实现 `sandbox.Provider`，见[提供者与执行环境](/zh/engine/sandbox#提供者与执行环境)和[扩展点](/zh/integrate/extend#云沙箱)。命令的超时和黑名单在 `Commands` |
+| 沙箱 | `Sandboxes` 指定提供者，`Sandbox` 选择默认提供者。环境通过 Mac runner、Cloudflare bridge 或自定义 `sandbox.Provider` 运行。命令超时和黑名单由 `Commands` 配置。 |
 | 进程 | 信号、监听地址、`Run` 与 `Serve` 一起跑、退出时 `Close` |
 | 分片 | 多进程部署时由 `shard.Member` 包住 `Run` 和 `Serve`，见[多用户与分片部署](/zh/integrate/deploy) |
 
@@ -53,7 +53,7 @@ v0.16.0 之前，宿主自己 `repo.Open` 打开库，填 `agent.Config`（v0.14
 
 ## 最小宿主程序
 
-下面是一个完整的 `main` 包：单用户、令牌认证，不加宿主自己的工具，只用引擎自带的那些（命令和文件、网页读取、计划、提问、子 agent 等），命令在本机跑。它对着引擎 v0.26.2 编译并通过 `go vet`（沙箱一项之后改成了 `Sandboxes`、`Sandbox`，这一处没有重新编译）。模型名和 limits 是示例，换成你的连接实际支持的；真实部署时把 `Home`、监听地址、令牌换成配置项。
+下面的最小服务通过 Cloudflare Sandbox 运行命令和文件工具。模型名和 limits 是示例，部署时根据实际连接修改，并通过配置提供数据目录、监听地址和令牌。
 
 ```go
 package main
@@ -64,15 +64,13 @@ import (
 	"net"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
-	"time"
 
-	"github.com/0xfakeSpike/ollupi/gateway"
-	"github.com/0xfakeSpike/ollupi/host"
+	"github.com/0xfakeSpike/ollupi/account"
 	"github.com/0xfakeSpike/ollupi/pkg/llm"
 	"github.com/0xfakeSpike/ollupi/pkg/sandbox"
-	"github.com/0xfakeSpike/ollupi/policy"
+	"github.com/0xfakeSpike/ollupi/sandbox/cloudflare"
+	"github.com/0xfakeSpike/ollupi/server"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -86,37 +84,35 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	home := "/srv/ollupi"
-	h, err := host.New(ctx, host.Config{
-		Home:   home,
-		Name:   "support",
-		Prompt: "用中文回答工单。",
-		Models: []llm.Model{{Name: "gpt-5.2", Connection: "openai"}},
-		Connections: map[string]llm.Client{
-			"openai": llm.NewOpenAI("", os.Getenv("OPENAI_API_KEY"), 4, map[string]llm.Limits{
-				"gpt-5.2": {Context: 400_000, Output: 128_000},
-			}),
-		},
-		Permissions: policy.Settings{ApprovalPolicy: string(policy.OnRequest)},
-		// 这台机器是唯一的沙箱：每个环境是 home/users 下的一个文件夹。
-		Sandboxes: map[string]sandbox.Provider{"local": sandbox.Local{
-			Dir:    filepath.Join(home, "users"),
-			Config: sandbox.Config{Mode: string(sandbox.ModeFullAccess)},
-		}},
-		Sandbox:   "local",
-		Slots:     32,
-		UserSlots: 4,
-		RunLimit:  30 * time.Minute,
-		Gateway: &gateway.Options{
-			Token:          os.Getenv("OLLUPI_GATEWAY_TOKEN"),
-			AllowedHosts:   []string{"agent.example.com"},
-			AllowedOrigins: []string{"app.example.com"},
-		},
+	bridge, err := cloudflare.New(cloudflare.Config{
+		BaseURL: os.Getenv("SANDBOX_API_URL"),
+		APIKey:  os.Getenv("SANDBOX_API_KEY"),
+	})
+	if err != nil {
+		return err
+	}
+	h, err := server.New(ctx, server.Config{
+		Home:           "/srv/ollupi",
+		Name:           "support",
+		Token:          os.Getenv("OLLUPI_GATEWAY_TOKEN"),
+		OperatorToken:  os.Getenv("OLLUPI_OPERATOR_TOKEN"),
+		First:          server.Profile{ID: "admin", Name: "Admin"},
+		Sandboxes:      map[string]sandbox.Provider{"cloudflare": bridge},
+		AllowedHosts:   []string{"agent.example.com"},
+		AllowedOrigins: []string{"app.example.com"},
 	})
 	if err != nil {
 		return err
 	}
 	defer h.Close()
+	if err := h.App.SetCatalog(ctx, []account.ModelProvider{{
+		ID: "openai", API: account.OpenAI, APIKey: os.Getenv("OPENAI_API_KEY"),
+		Models: []account.ProviderModel{{
+			Name: "gpt-5.2", Calls: 4, Limits: llm.Limits{Context: 400_000, Output: 128_000},
+		}},
+	}}); err != nil {
+		return err
+	}
 
 	ln, err := net.Listen("tcp", "127.0.0.1:8787")
 	if err != nil {
@@ -134,10 +130,10 @@ func run() error {
 - **`Home` 是目录，用绝对路径。** 库固定在 `<Home>/data/store.sqlite`，附件在 `<Home>/attachments`。路径拼成 SQLite 的 `file:` URI，相对路径会失败（`storage: open ...: invalid uri authority: ...`）。DSN 固定 `_busy_timeout=5000`、`_journal_mode=WAL`、`_foreign_keys=on`、`_txlock=immediate`，连接池只有一条连接（`pkg/sqlitedb`）。
 - **`Run` 和 `Serve` 用同一个 ctx 一起跑。** 收到 SIGTERM 时两者一起停：网关关掉连接，调度器取消正在跑的轮次并等它们的 goroutine 退出，被取消的轮次原样留在库里，下次启动接着跑。`Close` 放在它们都返回之后，见[运维](/zh/integrate/operations#关闭、备份与升级)。
 - **网关只认允许的 Host 和 Origin。** 默认只接受 `Host` 为 `localhost`、`127.0.0.1`、`::1` 的请求；经反向代理或用域名访问时，把对外域名写进 `AllowedHosts`，否则一律 403 `host not allowed`。浏览器客户端的来源写进 `AllowedOrigins`，写法是 `coder/websocket` 的 Origin 模式（`app.example.com`、`*.example.com`，或带协议的 `app://support`）。
-- **`Token` 属于用户 `default`**（`gateway.DefaultUser`）。多用户换成 `Authenticate`，见[扩展点](/zh/integrate/extend#认证)。
+- **网关令牌关联身份。** 用 `<operator-token>.admin` 连接新部署的管理员身份。自定义认证使用 `gateway.Options.Authenticate`。
 - **`Serve` 自己建 `http.Server`**（`ReadHeaderTimeout` 5 秒、`IdleTimeout` 2 分钟），挂在 `GET /`。`gateway.Server` 也实现了 `http.Handler`，可以装进自己的服务器，但路径不能加前缀。`GET /healthz` 不要令牌，回 200。
 - **命令、文件和网页工具不用自己加。** `host.New` 自己注册 `workspace` 和 `web` 两个 provider，它们都在会话所在环境的 Box 里干活；再往 `Tools` 里放一份，第一轮就失败：`tool registry: provider "web" twice`。
-- **这个示例的命令不受限制。** 每个用户建出来时带一个第一个环境，是 `local` 这个提供者的沙箱，文件夹是 `/srv/ollupi/users/<用户>/<环境 ID>`，第一次用到时才建；不在工作区的命令在那里运行，stdio MCP 服务器的工作目录也是它，按路径发来的附件从这台机器读。`full-access` 模式下命令直接在这台机器上跑，能做运行后端的账号能做的一切，只适合可以完全使用这台机器的用户。要限制命令，把 `Config.Mode` 留空（`workspace-write`），这要用 macOS 的 Seatbelt；其他系统上接云沙箱提供者，见[扩展点](/zh/integrate/extend#云沙箱)和[沙箱](/zh/engine/sandbox)。后端的环境变量里有密钥时（比如这里的 `OPENAI_API_KEY`、`OLLUPI_GATEWAY_TOKEN`），把它们的前缀写进 `Config.HideEnv`：有完全访问的命令拿到的是后端的环境，只去掉这些前缀。引擎 README 提醒：在服务器自己机器上的沙箱里跑用户命令的服务不该提供宽松（`never`）策略，那时需要完全访问的命令不经询问就以完全访问运行；`full-access` 模式的 `sandbox.Local` 和 `sandbox.Here` 不设任何限制，它们跑的命令在任何策略下都能做用户在这台机器上能做的一切。
+- **命令和文件使用 Cloudflare bridge。** 用 `SANDBOX_API_URL` 和 `SANDBOX_API_KEY` 配置部署凭据。每个环境由提供者独立打开。
 - **`llm.NewGemini` 返回 `(*Gemini, error)`**，没有 API key 时报错；`NewOpenAI` 和 `NewAnthropic` 不返回错误。
 
 ## 上线之前
@@ -179,56 +175,7 @@ func run() error {
 - **默认权限里的规则提到的工具。** `Permissions` 只查语法。规则提到一个注册表里没有、名字里也不带 `__` 的工具时，每一轮都失败，原因是 `run: the permission settings: the default permission settings: permission rule "x": tool "x" is not in the tool registry`。
 - **`Allowlist`。** 名单里不存在的工具名被直接忽略，不报错。
 
-所以发版前最好拿临时目录跑一遍同样的配置，发一条消息看它是否正常结束。下面这段在 `os.MkdirTemp` 给出的空目录上装配、建用户、建工具注册表、发一条消息，等这一轮结束（`cfg` 是生产配置的副本）。它对着 v0.26.2 编译并通过 `go vet`，并在 v0.26.2 上用一个假模型跑通过：
-
-```go
-func preflight(ctx context.Context, cfg host.Config, dir string) error {
-	cfg.Home, cfg.Gateway = dir, nil
-	h, err := host.New(ctx, cfg)
-	if err != nil {
-		return err
-	}
-	defer h.Close()
-
-	ended := make(chan conversation.TurnEnded, 1)
-	sub := h.Store.Feed().SubscribeAll(func(e store.Event) {
-		if e.Change == nil {
-			return
-		}
-		for _, entry := range e.Change.Entries {
-			if b, ok := entry.Body.(conversation.TurnEnded); ok {
-				ended <- b
-			}
-		}
-	})
-	defer sub.Close()
-
-	ctx, cancel := context.WithCancel(ctx)
-	done := make(chan error, 1)
-	go func() { done <- h.Run(ctx) }()
-	defer func() { cancel(); <-done }()
-
-	if err := h.App.EnsureUser(ctx, "check"); err != nil {
-		return err
-	}
-	if _, err := h.App.Tools(ctx, "check"); err != nil {
-		return err
-	}
-	th, err := h.App.StartThread(ctx, "check", "", "", "preflight") // 用户、工作区、执行环境、标题
-	if err != nil {
-		return err
-	}
-	if _, _, err := h.App.Send(ctx, "check", th.ID, app.Input{Text: "hello"}); err != nil {
-		return err
-	}
-	if b := <-ended; b.Status != conversation.Completed {
-		return fmt.Errorf("the preflight turn ended %s: %s", b.Status, b.Reason)
-	}
-	return nil
-}
-```
-
-这会真的调一次模型。第一种问题让 `Send` 返回错误，后两种以 `b.Reason` 出现。
+上线前可以用临时数据目录、同样的 Provider 和模型配置跑一轮，检查事件流是否返回成功结束。引擎仓库的 [Go quickstart](https://github.com/0xfakeSpike/ollupi/tree/v0.35.14-beta.3/examples/quickstart) 演示了怎样注册模型、启动会话并通过 `h.Store.Feed()` 等待结果。
 
 ## 代码位置
 
@@ -236,7 +183,7 @@ func preflight(ctx context.Context, cfg host.Config, dir string) error {
 |---|---|
 | `host/host.go` | `Config`、`New`、`Run`、`Close`、默认值（32 个槽位、4 小时） |
 | `host/models.go` | 模型与连接的校验，`ClientFor` 和 `Connections` 怎样选客户端 |
-| `pkg/sandbox/provider.go`、`environment/environment.go` | `sandbox.Local`；按执行环境打开沙箱，`Sandboxes` 与 `Sandbox` 的校验 |
+| `pkg/sandbox/contract.go`、`environment/environment.go` | 提供者接口、环境状态及默认提供者校验 |
 | `store/sqlite/sqlite.go`、`pkg/sqlitedb/` | 库的位置、DSN、迁移、版本检查 |
 | `store/sqlite/fts5.go` | 不带 `sqlite_fts5` 时让编译失败 |
 | `gateway/serve.go` | `Options`、`NewServer`、`Serve`、默认连接参数 |

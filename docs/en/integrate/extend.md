@@ -7,7 +7,7 @@ The places the engine leaves for a host to plug in its own pieces are each a fie
 | Per-user model clients | `host.Config.ClientFor` | Every user shares the clients and quotas in `Connections` |
 | Your own model client | The `llm.Client` interface, put in `Connections` or returned by `ClientFor` | The built-in OpenAI, Anthropic and Gemini clients |
 | Your own tools | The `kit.Provider` interface, put in `host.Config.Tools` | Only the built-in tools and the user's own MCP servers |
-| Cloud sandboxes | `host.Config.Boxes`, the workspace tools' `workspace.Options.BoxFor` or `BoxIn`; the `sandbox.Machine` interface | `Boxes` is required; fill in `sandbox.Here()` when users may use this machine fully |
+| Cloud sandboxes | Register a `sandbox.Provider` in `host.Config.Sandboxes` and name the default in `host.Config.Sandbox` | Connect a Mac runner, Cloudflare bridge or custom provider |
 | Attachment storage | The `app.Attachments` interface | `host.New` always uses the `<Home>/attachments` folder |
 | Catalog | The `catalog.Catalog` interface, given to `shard.Member` and `router.NewLocator` | A SQLite file opened with `catalog.OpenSQL` |
 | Authentication | `gateway.Options.Authenticate`, and the router's `router.NewLocator` | `Token`, with a single user, `default` |
