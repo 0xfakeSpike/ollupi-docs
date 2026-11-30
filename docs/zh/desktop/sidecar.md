@@ -6,7 +6,7 @@ Desktop 连接本机或远程的 Ollupi。点「在这台 Mac 上开始」时，
 
 本机 Ollupi 默认监听 `127.0.0.1:59188`，Mac Sandbox 默认监听 `127.0.0.1:59191`。Desktop 为本机网关生成 token。开发构建可用 `OLLUPI_DEV_ENGINE_PORT` 和 `OLLUPI_DEV_SANDBOX_PORT` 换用隔离端口，`OLLUPI_HOME` 可指定数据目录。
 
-Ollupi 运行时的工作区和会话数据保存在 `~/.ollupi`。配置为持久化的 Cloudflare bridge 和独立 Mac runner 连接保存在 `~/.ollupi/data/sandbox-settings.sqlite` 的 `sandbox_endpoints` 表，文件权限为 `0600`。token 以明文保存。
+Ollupi 运行时的工作区和会话数据保存在 `~/.ollupi`。Cloudflare bridge 和 Mac runner 连接保存在 `~/.ollupi/data/deployment.sqlite` 的 `sandbox_endpoints` 表。这份部署库也保存共享模型目录，文件权限为 `0600`，token 和模型 API key 以明文保存。升级时会一次性导入旧的 `sandbox-settings.sqlite`，旧文件会保留。
 
 ## 握手
 

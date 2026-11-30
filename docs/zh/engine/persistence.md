@@ -141,7 +141,7 @@
 | 0013 | `0013_thread_list_index.sql` | 重建 `threads_user_list`，只收顶层会话 |
 | 0014 | `0014_drop_delegate_threads.sql` | 删 delegate 会话及其日志、物化行、任务、定时任务；交给它们的待办解绑并回到 `open` |
 
-`sqlite.Open` 只打开 `data/store.sqlite`，不读 v0.16.0 之前的 `data/ollupi.sqlite`：只有旧库的 home 打开后是空的。
+`sqlite.Open` 打开用户库 `data/store.sqlite` 和保存共享模型目录的 `data/deployment.sqlite`。v0.16.0 之前的 `data/ollupi.sqlite` 仍需要先用支持该旧版格式的引擎导入。
 
 ## 附件存储
 

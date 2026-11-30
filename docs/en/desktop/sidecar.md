@@ -8,6 +8,6 @@ Open **Settings → Environments → Sandbox service**, choose the service type,
 
 Local and standalone Ollupi use the same `mac-workspace` API for GitHub checkouts, commands, files, and interactive terminals. Terminals are enabled by runner configuration. Desktop enables them for its runner, which listens on loopback. The local runner keeps environment directories under `~/.ollupi/users`.
 
-Desktop passes the runner address and token to Ollupi. The `sandbox_endpoints` table in `~/.ollupi/data/sandbox-settings.sqlite` stores the local settings in the `mac-managed` row, including the `root_path` column, alongside saved standalone Mac runner and Cloudflare connections. The file uses mode `0600` and stores tokens in plaintext.
+Desktop passes the runner address and token to Ollupi. The `sandbox_endpoints` table in `~/.ollupi/data/deployment.sqlite` stores the local settings in the `mac-managed` row, including the `root_path` column, alongside saved standalone Mac runner and Cloudflare connections. The deployment database also holds the shared model catalog. The file uses mode `0600` and stores tokens and model API keys in plaintext. On upgrade, Ollupi imports the old `sandbox-settings.sqlite` once and leaves the source file in place.
 
 See the [Chinese page](/zh/desktop/sidecar) for implementation details.

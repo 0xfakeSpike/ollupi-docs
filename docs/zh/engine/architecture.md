@@ -112,7 +112,7 @@ flowchart TD
 1. 检查 `Name` 非空；审批策略没写时取 `on-request`，再检查部署的权限设置（`policy.Settings.Check`），读不懂就拒绝启动。
 2. `newModels`：至少一个模型；每个模型有连接和名字；一个连接只对应一个模型；每个连接都有客户端。
 3. 配了 `SkillsDir` 时，检查每个角色的技能目录（`skill.Check`）。
-4. `sqlite.Open(Home)`：打开 `Home/data/store.sqlite`，跑迁移。feed 随 store 一起建。
+4. `sqlite.Open(Home)`：打开 `Home/data/store.sqlite` 和保存模型目录的 `Home/data/deployment.sqlite`，跑迁移。feed 随 store 一起建。
 5. `environment.New(store, Sandboxes, Sandbox)`：用户执行环境的沙箱，一个提供者都没有或 `Sandbox` 不在其中时失败，见[提供者与执行环境](/zh/engine/sandbox#提供者与执行环境)；再用 `workspace.New` 建命令和文件工具，超时和黑名单取 `Commands`，Box 按会话的环境取。
 6. 附件存储 `blob.Dir(Home/attachments)`；定时任务的日历，时区取 `Location`，默认本地。
 7. 工具：`Tools` 里宿主自己的 provider，加上内置的 `workspace`（上一步建的）、`plan`、`ask`、`loader`、`subagent`、`outputs`、`memory`、`web`（在会话所在环境的 Box 里发请求），配了技能目录时加 `skills`，配了 `Hub` 时加 `hub`，最后是 `cronjobs`。`mcp.NewUsers` 用它们和每个用户的 MCP 服务器（在用户的第一个环境里启动），按用户给出工具集；hub provider 拿到的 `App` 在 `app.New` 之后才回填。

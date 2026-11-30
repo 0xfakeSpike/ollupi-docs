@@ -24,7 +24,8 @@ Ollupi 没有要手写的配置文件：模型、密钥、身份和每个身份�
 ```
 ~/.ollupi/
 ├── data/
-│   └── store.sqlite     数据库，旁边有 -shm 和 -wal
+│   ├── store.sqlite      用户数据和运行状态，旁边可能有 -shm 和 -wal
+│   └── deployment.sqlite Sandbox 连接和共享模型目录
 ├── attachments/         随消息发送的图片和文件的副本
 ├── scratch/             默认身份第一个环境的文件夹：不属于工作区的会话在这里执行命令
 ├── super-agent/         默认身份的 Super Agent 的文件夹
