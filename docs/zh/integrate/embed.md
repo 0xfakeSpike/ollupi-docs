@@ -1,11 +1,11 @@
 # 把引擎嵌进服务
 
-Ollupi 引擎是一个 Go 库，模块路径 `github.com/0xfakeSpike/ollupi`。它没有 `main`：建模型客户端、选工具、决定命令在什么沙箱里跑、监听端口、决定进程何时退出，都是宿主（host）的事。把引擎各部分拼起来的是 `host` 包：宿主填一个 `host.Config`，调 `host.New`，再跑 `Run` 和 `Gateway.Serve`。引擎仓库里的 `bench/main.go` 和 `eval/main.go` 都是这样的宿主。
+Ollupi 可以作为 Go 库嵌入服务，模块路径是 `github.com/0xfakeSpike/ollupi`。调用 `host.New` 可以自定义模型接入、工具和执行环境。普通的独立部署可以用 `ollupi serve`。下面的示例用 `server.New` 装配网关并管理监听和退出。
 
 本页给要把引擎嵌进自己服务的后端工程师：一个能跑起来的最小宿主，和上线前要处理的几件事。分层与装配见[引擎架构](/zh/engine/architecture)，槽位（slot）调度与一轮（turn）怎样运行见[执行模型](/zh/engine/execution)。
 
 ```sh
-go get github.com/0xfakeSpike/ollupi@v0.35.14-beta.3
+go get github.com/0xfakeSpike/ollupi@v0.35.14-beta.4
 ```
 
 引擎要用 SQLite 的 FTS5，构建和测试都要带 `-tags sqlite_fts5`（或设 `GOFLAGS=-tags=sqlite_fts5`）；不带时 `store/sqlite/fts5.go` 让编译直接失败。
@@ -16,12 +16,12 @@ go get github.com/0xfakeSpike/ollupi@v0.35.14-beta.3
 
 ```mermaid
 flowchart TD
-  A["校验 Name、Permissions<br/>Models 与 Connections、SkillsDir"] --> B["sqlite.Open(Home)<br/>迁移"]
+  A["校验 Name 和 Permissions"] --> B["打开 SQLite<br/>读取模型目录并迁移数据库"]
   B --> S["environment.New(Sandboxes, Sandbox)<br/>workspace.New(Commands)"]
   S --> C["blob.Dir(Home/attachments)<br/>cron.NewCalendar(Location)"]
   C --> D["内置工具 + Config.Tools<br/>mcp.NewUsers：每个用户一个注册表"]
   D --> E["app.New、run.New<br/>schedule.New(Slots, UserSlots, RunLimit)"]
-  E --> F["extract.New（Memory 非 nil 时）"]
+  E --> F["后台任务、用量和记忆提炼"]
   F --> G["gateway.NewServer（Gateway 非 nil 时）"]
 ```
 
@@ -29,7 +29,7 @@ flowchart TD
 
 | 调用 | 做什么 | 什么时候返回 |
 |---|---|---|
-| `h.Run(ctx)` | 在一个 errgroup 里跑调度器（`schedule.Scheduler.Run`）、定时任务（`cron.Run`，每分钟查一次到期的任务）和记忆提炼（`extract.Extractor.Run`，配了 `Memory` 才有） | ctx 结束时返回 nil；任何一个出错（多半是读写库失败）时返回那个错误，其余随之停下 |
+| `h.Run(ctx)` | 运行会话和任务调度、定时任务、用量统计、记忆提炼和设备调用过期处理 | 上下文取消时正常退出。后台组件出错时返回该错误 |
 | `h.Gateway.Serve(ctx, ln)` | 在 `ln` 上服务 WebSocket 客户端；`Config.Gateway` 为 nil 时 `h.Gateway` 也是 nil | ctx 结束后最多等 5 秒关掉连接，返回 nil；监听出错时返回错误 |
 | `h.Close()` | 关掉每个用户的 MCP 服务器、所有打开的执行环境的 Box 和库 | 立即 |
 
@@ -39,8 +39,8 @@ flowchart TD
 
 | 事情 | 怎么做 |
 |---|---|
-| 模型客户端 | `llm.NewOpenAI`、`llm.NewAnthropic`、`llm.NewGemini`，每个模型一条连接，放进 `Connections`；或自己实现 `llm.Client` |
-| 工具 | 命令和文件（`run_command`、读写文件、`glob`、`grep`）、网页、计划、提问、`load_tools`、子 agent、`context`、记忆、定时任务（有 `SkillsDir` 时还有技能）由 `host.New` 加上；自己的工具放进 `Tools` |
+| 模型客户端 | 用 `h.App.SetCatalog` 设置部署的模型目录。可提供 `host.Config.Dial` 或 `ClientFor` 自定义客户端 |
+| 工具 | `host.New` 注册内置工具，包括命令、文件、网页、提问、子 agent、技能和定时任务。自定义工具放进 `Tools` |
 | 沙箱 | `Sandboxes` 指定提供者，`Sandbox` 选择默认提供者。环境通过 Mac runner、Cloudflare bridge 或自定义 `sandbox.Provider` 运行。命令超时和黑名单由 `Commands` 配置。 |
 | 进程 | 信号、监听地址、`Run` 与 `Serve` 一起跑、退出时 `Close` |
 | 分片 | 多进程部署时由 `shard.Member` 包住 `Run` 和 `Serve`，见[多用户与分片部署](/zh/integrate/deploy) |
@@ -148,7 +148,7 @@ func run() error {
 
 ## 启动校验与常见错误
 
-引擎没有命令行，也没有 `--check-config` 之类的开关：校验都在 `host.New` 里，失败就返回错误，什么也没启动。
+嵌入时，`host.New` 会校验配置并打开数据目录。初始化失败时会把错误返回给宿主。
 
 | 报错开头 | 什么时候出现 |
 |---|---|
@@ -157,32 +157,19 @@ func run() error {
 | `host: environment: the first environment is a sandbox of "x", which is not offered` | `Sandbox` 不是 `Sandboxes` 的键 |
 | `host: workspace: max_command_timeout_sec must be ...` | `Commands.MaxCommandTimeoutSec` 为负，或小于 `CommandTimeoutSec` |
 | `host: the permissions: ...` | `Permissions` 的审批策略不是 `untrusted`、`on-request`、`never` 之一，或某条规则写不对，如 `permissions.ask: permission rule "": expected Tool or Tool(specifier)` |
-| `host: at least one model is required` | `Models` 为空 |
-| `host: every model needs a connection and a name` | 某个模型缺字段 |
-| `host: connection %q is listed twice` | 两个模型用同一条连接 |
-| `host: connection %q has no client` | `Connections` 里没有这条连接 |
-| `host: skills: ...` | `SkillsDir` 读不了，或里面有不属于任何角色的目录 |
 | `storage: open ...` | `Home` 建不了目录、打不开，或是相对路径 |
 | `store: <路径>: the database is at schema version N, from a newer version of this program; this one knows up to M` | 用旧二进制打开了新版本升级过的库，见[运维](/zh/integrate/operations#关闭、备份与升级) |
-| `host: the memory model: ...` | `Memory` 指的模型没有连接，或连接没声明它的 limits |
-| `extract: the extraction budget is N tokens; it must be at least 8192 ...` | 记忆模型的输入预算不到 8192 token |
 | `gateway: a token is required; ...` | 开了网关，`Token` 为空且没有 `Authenticate` |
 | `gateway: wshub: ...` | `Gateway.Connections` 只填了一部分，有字段为 0 或不合法 |
 
-有三件事 `host.New` 不查，要到第一轮才暴露：
-
-- **模型的 limits。** 只有 `Memory` 指的模型在启动时查。其他模型的连接没声明它时，选它发消息会被拒：`llm: the context limits of model "<名字>" are not declared; declare them on its connection`。
-- **默认权限里的规则提到的工具。** `Permissions` 只查语法。规则提到一个注册表里没有、名字里也不带 `__` 的工具时，每一轮都失败，原因是 `run: the permission settings: the default permission settings: permission rule "x": tool "x" is not in the tool registry`。
-- **`Allowlist`。** 名单里不存在的工具名被直接忽略，不报错。
-
-上线前可以用临时数据目录、同样的 Provider 和模型配置跑一轮，检查事件流是否返回成功结束。引擎仓库的 [Go quickstart](https://github.com/0xfakeSpike/ollupi/tree/v0.35.14-beta.3/examples/quickstart) 演示了怎样注册模型、启动会话并通过 `h.Store.Feed()` 等待结果。
+上线前可以用临时数据目录、同样的 Provider 和模型配置跑一轮，检查事件流是否返回成功结束。引擎仓库有可运行示例，涵盖模型注册、会话启动和通过 `h.Store.Feed()` 等待结果。[Go quickstart](https://github.com/0xfakeSpike/ollupi/tree/v0.35.14-beta.4/examples/quickstart)
 
 ## 代码位置
 
 | 路径 | 职责 |
 |---|---|
 | `host/host.go` | `Config`、`New`、`Run`、`Close`、默认值（32 个槽位、4 小时） |
-| `host/models.go` | 模型与连接的校验，`ClientFor` 和 `Connections` 怎样选客户端 |
+| `host/models.go` | 模型目录、凭据和客户端选择 |
 | `pkg/sandbox/contract.go`、`environment/environment.go` | 提供者接口、环境状态及默认提供者校验 |
 | `store/sqlite/sqlite.go`、`pkg/sqlitedb/` | 库的位置、DSN、迁移、版本检查 |
 | `store/sqlite/fts5.go` | 不带 `sqlite_fts5` 时让编译失败 |
