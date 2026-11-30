@@ -4,6 +4,10 @@
 
 Remote mode connects to the selected Ollupi server. Desktop stops the local processes it manages on a server switch or when the app quits.
 
-The `sandbox_endpoints` table in `~/.ollupi/data/sandbox-settings.sqlite` keeps the Cloudflare bridge and Mac runner connections. The file uses mode `0600` and stores tokens in plaintext. Standalone Ollupi reads the same database and skips the Desktop loopback row. Desktop uses the Mac runner's loopback API to reopen existing local workspaces at their saved paths. The standalone Mac runner supports GitHub checkouts, commands, and file operations in `mac-workspace` mode. The `mac-jobs` mode provides configured jobs and workspace file reads.
+Open **Settings → Environments → Sandbox service**, choose the service type, and save its URL, token, and base directory together. The Mac runner supports a folder picker and generates a token on first save if left blank. Its settings apply on the next local start, and automatic checkouts go under `<user-id>/<environment-id>/repositories/<owner>/<repo>` within that base. The Cloudflare base is a container path under `/workspace`, and saving restarts local Ollupi. `OLLUPI_HOME` controls the Ollupi data directory.
+
+Local and standalone Ollupi use the same `mac-workspace` API for GitHub checkouts, commands, files, and interactive terminals. Terminals are enabled by runner configuration. Desktop enables them for its runner, which listens on loopback. The local runner keeps environment directories under `~/.ollupi/users`.
+
+Desktop passes the runner address and token to Ollupi. The `sandbox_endpoints` table in `~/.ollupi/data/sandbox-settings.sqlite` stores the local settings in the `mac-managed` row, including the `root_path` column, alongside saved standalone Mac runner and Cloudflare connections. The file uses mode `0600` and stores tokens in plaintext.
 
 See the [Chinese page](/zh/desktop/sidecar) for implementation details.
