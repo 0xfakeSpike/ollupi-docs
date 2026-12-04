@@ -102,7 +102,7 @@ One thing not yet solved: the limits cap concurrent sessions, model requests and
 | Fairness between users | To be added |
 | Whether adding shards scales linearly | On one machine, 4096 sessions over 1, 2 and 4 shards run 84.9, 116.3 and 144.4 turns a second, and at 4 shards the machine runs out first; with a machine for each shard, to be added |
 
-The data so far comes from [benchmarks](/benchmarks/) and the [comparison with other harnesses](/benchmarks/#comparison): a simulated model and simulated tools, on one Apple M1 with 8 GB of memory; Ollupi was measured on v0.18.0 (2026-11-19), one run each. The current store instead uses four read connections and one serialized write queue. Those old numbers remain valid for their recorded build, but the old single-connection bottleneck is not a current measurement; the same suite must be rerun. What is still blank is in [what to measure next](/benchmarks/plan).
+The table records the 19 November v0.18.0 baseline on an 8 GiB M1, one run each with simulated models and tools. The 24 native workloads were measured again on a 16 GiB M1 with v0.35.19. [Latest measurements and historical comparison](/benchmarks/).
 
 ## Three runtime components
 
