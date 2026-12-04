@@ -64,35 +64,6 @@
 
 结果是 `workspace`。只改名称，不动文件夹。
 
-### workspace/move
-
-| 参数 | 类型 | 说明 |
-|---|---|---|
-| `workspaceId` | string | |
-| `path` | string | 目标文件夹，必须已经存在且为空 |
-
-适用于已有导入目录的项目。结果中的 `rootPath` 为新位置。
-
-引擎按这个顺序处理，任何一步不满足就停下：
-
-| 步骤 | 不满足时 |
-|---|---|
-| 工作区存在、属于这个用户 | `-32004` |
-| 在工作区所在的环境里规范化 `path`，它必须存在、是文件夹 | `-32602` `invalid path: …` |
-| 工作区里没有不空闲的会话（进行中、排队或在等审批、等回答），也没有另一次搬家在进行 | `-32016` `workspace <名称>: a conversation in the workspace has a turn in progress or queued; interrupt it first` |
-| `path` 和当前根目录是同一个文件夹 | 直接返回当前这一行，什么都不做，**不发通知** |
-| `path` 不在工作区自己里面 | `-32602` `… is inside the workspace` |
-| `path` 为空 | `-32602` `… is not empty` |
-| `path` 不是同一个环境里另一个工作区的文件夹 | `-32602` `… is the folder of the workspace …` |
-| 经工作区所在环境的 `Box.Move` 搬过去：本机是 `os.Rename`，云沙箱是机器里的 `mv` | `-32000` |
-| 把库里的根目录改成新位置 | 引擎把文件夹搬回原处，返回 `-32000`；搬回也失败时，服务端日志里的错误同时写明文件夹现在在哪、工作区还指着哪 |
-
-搬家期间，这个工作区里的会话不能开始新的一轮，`turn/start` 返回 `-32016` `workspace <名称> is moving: …`。最后两行的错误不在错误码表里，客户端只收到 `-32000` `the request could not be completed`，详情只在服务端日志里，见[错误码](/zh/integrate/protocol#错误码)。
-
-::: info 演进
-`workspace/move` 是 v0.11.0 加入的（`6e15e70`）。在此之前根目录是工作区唯一改不了的列，用户在访达里挪了文件夹，所有会话就都指向一个不存在的路径。
-:::
-
 ### workspace/archive
 
 | 参数 | 类型 | 说明 |
@@ -259,7 +230,7 @@ v0.12.1 的 `environment/add` 遇到同名环境时返回已有的那一行，`e
 
 | 通知 | 载荷 | 何时发 |
 |---|---|---|
-| `workspace/changed` | `workspace: WorkspaceRow` | `workspace/add`（真的新建或取消归档时）、`rename`、`move`（真的搬了时）、`archive`、`linkRepository`、`startHub`、`updatePermissions`、`updateInstructions`、`updateProviders` 成功之后；`acceptAlways` 把规则写进工作区时也发，见[权限](/zh/integrate/protocol/permissions#总是允许) |
+| `workspace/changed` | `workspace: WorkspaceRow` | `workspace/add`（真的新建或取消归档时）、`rename`、`archive`、`linkRepository`、`startHub`、`updatePermissions`、`updateInstructions`、`updateProviders` 成功之后；`acceptAlways` 把规则写进工作区时也发，见[权限](/zh/integrate/protocol/permissions#总是允许) |
 | `environment/changed` | `environmentId`、`environment: EnvironmentRow \| null` | `environment/add`、`rename`、`delete` 成功之后；`environment` 为 `null` 表示已删除 |
 
 两种通知都来自存储的变更流，事务提交之后发给这个用户的每一条连接，载荷是写之后的整行，客户端按 `id` 整行替换。`workspace/changed` 没有"已删除"的形式，因为工作区不能删除。
@@ -275,7 +246,6 @@ v0.12.1 的 `environment/add` 遇到同名环境时返回已有的那一行，`e
 | `environmentId` | string | 导入目录所在的环境。仓库项目无导入目录时可以为空 |
 | `rootPath` | string | 持久化的导入目录，可以为空。用 `workspace/resolve` 获得实际检出目录 |
 | `githubUrl?` | string | 项目对应的 GitHub 仓库地址 |
-| `movingTo?` | string | 导入目录正在搬迁时的目标路径 |
 | `kind` | `WorkspaceKind` | `project`、`scratch` 或 `hub`，见[工作区的种类](#工作区的种类) |
 | `instructions?` | string | 工作区说明，见 [workspace/updateInstructions](#workspace-updateinstructions)；为空时不出现 |
 | `providers` | `WorkspaceProviders` | `{enabled?, disabled?}`，见 [workspace/updateProviders](#workspace-updateproviders)；总会出现，可以是 `{}` |
@@ -309,7 +279,7 @@ ID 和时间精度不一，是因为升级到 v0.12.0 时 migration 0007 在 SQL
 
 ### 参数类型
 
-`WorkspaceAddParams`、`WorkspaceRenameParams`、`WorkspaceMoveParams`、`WorkspaceArchiveParams`、`WorkspaceLinkRepositoryParams`、`WorkspaceIDParams`、`WorkspacePermissionsParams`、`WorkspaceInstructionsParams`、`WorkspaceProvidersParams`（`workspaceId` 加内嵌的 `WorkspaceProviders`）、`EnvironmentAddParams`、`EnvironmentRenameParams`、`EnvironmentDeleteParams` 的字段就是上面各方法的参数表；文件、Git、终端类型见[协议类型索引](/zh/integrate/protocol-types#工作区与执行环境)。结果类型 `WorkspaceListResult`、`WorkspaceResult`、`EnvironmentResult` 只是包了一层 `data` 或 `workspace`、`environment`，`EnvironmentListResult` 另有 `providers`。通知类型是 `WorkspaceChangedNotification` 和 `EnvironmentChangedNotification`。
+`WorkspaceAddParams`、`WorkspaceRenameParams`、`WorkspaceArchiveParams`、`WorkspaceLinkRepositoryParams`、`WorkspaceIDParams`、`WorkspacePermissionsParams`、`WorkspaceInstructionsParams`、`WorkspaceProvidersParams`（`workspaceId` 加内嵌的 `WorkspaceProviders`）、`EnvironmentAddParams`、`EnvironmentRenameParams`、`EnvironmentDeleteParams` 的字段就是上面各方法的参数表；文件、Git、终端类型见[协议类型索引](/zh/integrate/protocol-types#工作区与执行环境)。结果类型 `WorkspaceListResult`、`WorkspaceResult`、`EnvironmentResult` 只是包了一层 `data` 或 `workspace`、`environment`，`EnvironmentListResult` 另有 `providers`。通知类型是 `WorkspaceChangedNotification` 和 `EnvironmentChangedNotification`。
 
 ## 错误与边界
 
@@ -318,8 +288,7 @@ ID 和时间精度不一，是因为升级到 v0.12.0 时 migration 0007 在 SQL
 | `-32602` | 缺必填参数；路径无效、不为空、在工作区里面或已是别的工作区；名称不合法或重名；环境的 `provider` 不是部署提供的或 `config` 被提供者拒绝；会话为 scratch、hub 或旧固定目录 project 指定了不同环境；说明超长；提供方名字不存在；删第一个环境或在用的环境；权限设置不合法 |
 | `-32004` | 工作区或环境不存在，或属于别的用户（ID 为空也是这样）；`thread/start` 的 `workspaceId`、`environmentId` 也一样 |
 | `-32014` | 在已归档的工作区里开会话或开始新的一轮 |
-| `-32016` | `workspace/move` 时工作区里有会话不空闲，或另一次搬家在进行；搬家期间在这个工作区里开始新的一轮 |
-| `-32000` | 环境的沙箱打不开、`Box.Move` 失败、搬家后改库失败；删环境后提供者清沙箱失败；`updateProviders` 取工具清单失败；文件、Git 或终端操作的底层沙箱调用失败 |
+| `-32000` | 环境的沙箱打不开；删环境后提供者清沙箱失败；`updateProviders` 取工具清单失败；文件、Git 或终端操作的底层沙箱调用失败 |
 
 边界：
 
@@ -340,7 +309,7 @@ ID 和时间精度不一，是因为升级到 v0.12.0 时 migration 0007 在 SQL
 | `app/owned.go`、`app/files.go`、`app/changes.go`、`app/terminals.go` | 元数据、文件预览、Git 改动和终端的应用层校验 |
 | `app/settings.go` | `UpdateWorkspacePermissions` |
 | `app/threads.go` | `StartThread` 选工作区和环境，为仓库项目选择环境 |
-| `app/turns.go` | `usableWorkspace`：归档和搬家中的工作区不能开始新的一轮 |
+| `app/turns.go` | `usableWorkspace`：归档的工作区不能开始新的一轮 |
 | `account/account.go` | `Workspace`、`WorkspaceKind`、`Providers`、`Instructions`（20000 字符上限）、`Layers`（提供方那一层）、`Environment`、名称规则 |
 | `app/app.go` | `ErrNoHub`、`ErrEnvironmentInUse`、`ErrFirstEnvironment`、`ErrInvalidEnvironment` |
 | `environment/environment.go` | 可选的提供者、`Check`、删环境后的 `Remove` |

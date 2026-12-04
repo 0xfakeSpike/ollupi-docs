@@ -154,8 +154,9 @@
 | 0030 | `0030_workspace_github_url.sql` | 建 `workspace_repositories` |
 | 0031 | `0031_repository_workspaces.sql` | repository workspace 可跨环境；`threads.environment_id` 固定每条会话实际环境 |
 | 0032 | `0032_deployment_catalog.sql` | 从 main 删除旧模型表，留下目录 revision witness；目录本体移到 `deployment.sqlite` |
+| 0033 | `0033_remove_workspace_moves.sql` | 移除旧的工作区移动标记。若上次移动中途退出，先用上一版引擎连接原环境完成恢复，再升级。 |
 
-当前 main schema 是 32。`sqlite.Open` 打开用户库 `data/store.sqlite` 并附加部署目录 `data/deployment.sqlite`；部署库有自己的 `deployment_migrations`。v0.16.0 之前的 `data/ollupi.sqlite` 仍需要先用支持该旧版格式的引擎导入。
+当前 main schema 是 33。`sqlite.Open` 打开用户库 `data/store.sqlite` 并附加部署目录 `data/deployment.sqlite`；部署库有自己的 `deployment_migrations`。v0.16.0 之前的 `data/ollupi.sqlite` 仍需要先用支持该旧版格式的引擎导入。
 
 ## 附件存储
 
