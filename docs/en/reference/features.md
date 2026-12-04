@@ -1,6 +1,6 @@
 # Feature list
 
-This page is a current cross-component snapshot, checked on 2026-12-04 against engine `v0.35.16`, Desktop `v0.8.20`, and the macOS runner's current `main`. The [Chinese feature list](/zh/reference/features) gives the full UI-level inventory.
+This page is a current cross-component snapshot, checked on 2026-12-04 against engine `v0.35.18`, Desktop `v0.8.22`, and the macOS runner's current `main`. The [Chinese feature list](/zh/reference/features) gives the full UI-level inventory.
 
 ## Engine and server
 
@@ -10,7 +10,7 @@ This page is a current cross-component snapshot, checked on 2026-12-04 against e
 - Unified timeline protocol: `item/changed` carries a complete persisted item; `item/delta` carries offset-aware streaming text for both `agentMessage` and `reasoning`.
 - Multi-user shards, leases, routing, operator-managed profiles and model catalog, per-user settings, memory, skills, MCP servers, scheduled jobs and usage accounting.
 - Three subagents: **general** may act and modify files; **explore** gathers read-only evidence; **verify** runs read-only acceptance checks and fixes nothing.
-- Optional hub/Super Agent for coordinating project threads and nested todos.
+- The Super Agent coordinates project threads and nested todos. New Task and Command-N open its draft. Planning works before a workspace folder is created.
 - JSON-RPC 2.0 over WebSocket, with generated protocol schema, connection pacing, reconnect policy, device tools and HTTP attachment/workspace file routes.
 
 ## Workspaces and execution

@@ -11,7 +11,7 @@ Desktop 包含两个独立 Go 可执行文件：
 | `Ollupi.app/Contents/Resources/bin/ollupi` | `OLLUPI_DIR` 指向的 Ollupi checkout，入口 `./cmd/ollupi`，带 `sqlite_fts5` tag |
 | `Ollupi.app/Contents/Resources/bin/ollupi-sandbox-macos` | `OLLUPI_MAC_RUNNER_DIR` 指向的 runner checkout |
 
-本文以 Desktop `v0.8.20`、Ollupi `v0.35.16` 和 runner commit `ccae7d0` 为版本基线。后续发布以实际构建检出为准。
+本文以 Desktop `v0.8.22`、Ollupi `v0.35.18` 和 runner commit `ccae7d0` 为版本基线。后续发布以实际构建检出为准。
 
 ## 构建流程
 

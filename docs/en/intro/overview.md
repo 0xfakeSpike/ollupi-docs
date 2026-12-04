@@ -10,7 +10,7 @@ Ollupi is a pooled agent runtime made of three runtime components: the Go engine
 | Interface | JSON-RPC 2.0 over WebSocket | Desktop UI plus device-provided tools | HTTP/WebSocket runner contract used by the engine's Mac providers |
 | Repository | [0xfakeSpike/ollupi](https://github.com/0xfakeSpike/ollupi) | [0xfakeSpike/ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop) | [0xfakeSpike/ollupi-sandbox-macos](https://github.com/0xfakeSpike/ollupi-sandbox-macos) |
 
-This documentation snapshot tracks engine `v0.35.16` and Desktop `v0.8.20`.
+This documentation snapshot tracks engine `v0.35.18` and Desktop `v0.8.22`.
 
 Why the engine is built this way is on [Why Ollupi](/intro/why).
 
