@@ -1,6 +1,6 @@
 # 功能清单
 
-覆盖 ollupi（Go 引擎和服务器）、ollupi-desktop（Electron 客户端与编排器）及独立 `ollupi-sandbox-macos` runner。标注：〔引擎〕ollupi 提供，〔桌面〕Desktop 提供，〔runner〕Mac runner 提供。本页于 2026-12-04 按引擎 `v0.35.18`、Desktop `v0.8.22` 和 runner 当前 `main` 核对。
+覆盖 ollupi（Go 引擎和服务器）、ollupi-desktop（Electron 客户端与编排器）及独立 `ollupi-sandbox-macos` runner。标注：〔引擎〕ollupi 提供，〔桌面〕Desktop 提供，〔runner〕Mac runner 提供。本页于 2026-12-04 按引擎 `v0.35.19`、Desktop `v0.8.23` 和 runner 当前 `main` 核对。
 
 ## 1. 执行与调度〔引擎〕
 
