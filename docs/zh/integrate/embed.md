@@ -5,7 +5,7 @@ Ollupi 可以作为 Go 库嵌入服务，模块路径是 `github.com/0xfakeSpike
 本页给要把引擎嵌进自己服务的后端工程师：一个能跑起来的最小宿主，和上线前要处理的几件事。分层与装配见[引擎架构](/zh/engine/architecture)，槽位（slot）调度与一轮（turn）怎样运行见[执行模型](/zh/engine/execution)。
 
 ```sh
-go get github.com/0xfakeSpike/ollupi@v0.35.15
+go get github.com/0xfakeSpike/ollupi@v0.35.16
 ```
 
 引擎要用 SQLite 的 FTS5，构建和测试都要带 `-tags sqlite_fts5`（或设 `GOFLAGS=-tags=sqlite_fts5`）；不带时 `store/sqlite/fts5.go` 让编译直接失败。
@@ -162,7 +162,7 @@ func run() error {
 | `gateway: Authenticate is required: ...` | 直接使用 `gateway.Options` 时没有提供 `Authenticate`；`server.New` 会从 profile token 配好它 |
 | `gateway: wshub: ...` | `Gateway.Connections` 只填了一部分，有字段为 0 或不合法 |
 
-上线前可以用临时数据目录、同样的 Provider 和模型目录跑一轮，检查事件流是否返回成功结束。引擎仓库有可运行示例，涵盖目录注册、会话启动和通过 `h.Store.Feed()` 等待结果。[Go quickstart](https://github.com/0xfakeSpike/ollupi/tree/v0.35.15/examples/quickstart)
+上线前可以用临时数据目录、同样的 Provider 和模型目录跑一轮，检查事件流是否返回成功结束。引擎仓库有可运行示例，涵盖目录注册、会话启动和通过 `h.Store.Feed()` 等待结果。[Go quickstart](https://github.com/0xfakeSpike/ollupi/tree/v0.35.16/examples/quickstart)
 
 ## 代码位置
 

@@ -53,7 +53,7 @@
 
 ### workspace/resolve
 
-传入 `workspaceId` 和可选的 `environmentId`，返回在该环境解析后的 `workspace: WorkspaceRow`。首次使用时可能触发检出。返回的 `rootPath` 和 `environmentId` 描述这次解析结果，工作区的持久化记录保持原值。
+传入 `workspaceId` 和可选的 `environmentId`，从已保存的元数据和环境配置返回 `workspace: WorkspaceRow`，不会打开沙箱或访问文件系统。独立 Mac runner 在首次实际使用环境时记录根目录，此前返回空的 `rootPath`。已绑定的导入目录返回原路径。受管 checkout 返回在该环境内的目标路径，目录可以尚未创建。实际访问文件、Git、终端或运行 agent 时准备 checkout。返回的 `rootPath` 和 `environmentId` 描述这次解析结果，工作区的持久化记录保持原值。
 
 ### workspace/rename
 
@@ -244,7 +244,7 @@ v0.12.1 的 `environment/add` 遇到同名环境时返回已有的那一行，`e
 | `id` | string | UUID |
 | `name` | string | 1 到 120 字符，不能为空白 |
 | `environmentId` | string | 导入目录所在的环境。仓库项目无导入目录时可以为空 |
-| `rootPath` | string | 持久化的导入目录，可以为空。用 `workspace/resolve` 获得实际检出目录 |
+| `rootPath` | string | 持久化的导入目录，可以为空。用 `workspace/resolve` 获得所选环境已知的展示路径 |
 | `githubUrl?` | string | 项目对应的 GitHub 仓库地址 |
 | `kind` | `WorkspaceKind` | `project`、`scratch` 或 `hub`，见[工作区的种类](#工作区的种类) |
 | `instructions?` | string | 工作区说明，见 [workspace/updateInstructions](#workspace-updateinstructions)；为空时不出现 |

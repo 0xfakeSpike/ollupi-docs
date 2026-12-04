@@ -10,7 +10,7 @@ Ollupi 是一个池化调度 agent 的运行时，由三个运行组件组成：
 | 对外接口 | 基于 WebSocket 的 JSON-RPC 2.0 | 桌面界面与设备工具 | 引擎 Mac provider 使用的 HTTP/WebSocket runner 契约 |
 | 仓库 | [0xfakeSpike/ollupi](https://github.com/0xfakeSpike/ollupi) | [0xfakeSpike/ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop) | [0xfakeSpike/ollupi-sandbox-macos](https://github.com/0xfakeSpike/ollupi-sandbox-macos) |
 
-这份文档快照对应引擎 `v0.35.15`、Desktop `v0.8.19`。
+这份文档快照对应引擎 `v0.35.16`、Desktop `v0.8.20`。
 
 设计动机与取舍见[agent 需要一个池子](/zh/intro/why)。
 

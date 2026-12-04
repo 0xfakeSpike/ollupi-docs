@@ -57,7 +57,7 @@ interface PanelState {
 
 ## 文件
 
-只读浏览当前工作区在当前环境里的 checkout。渲染进程不碰本机路径：`domains/files.ts` 通过 `workspace/listFiles`、`workspace/readFile` 和 `workspace/statFile` RPC 访问 Ollupi，全部调用都带 `workspaceId` 和 `environmentId`。引擎的 `place.path` 让 Sandbox canonicalize 相对路径并确认仍在工作区根内，所以符号链接也不能把读取带出 checkout。列表文件夹在前并自然排序，隐藏 `.git` 和 `.DS_Store`；断开的符号链接不列出，目录在展开时才读。
+切回历史会话时，文件、Git 和终端面板收起。再次打开文件面板会回到上次选中的文件。文件面板只读浏览当前工作区在当前环境里的 checkout。渲染进程不碰本机路径：`domains/files.ts` 通过 `workspace/listFiles` 和 `workspace/readFile` RPC 访问 Ollupi，全部调用都带 `workspaceId` 和 `environmentId`。引擎的 `place.path` 让 Sandbox canonicalize 相对路径并确认仍在工作区根内，所以符号链接也不能把读取带出 checkout。列表文件夹在前并自然排序，隐藏 `.git` 和 `.DS_Store`；断开的符号链接不列出，目录在展开时才读。
 
 预览分四类：PDF 和图片（`.png`、`.jpg`、`.jpeg`、`.gif`、`.webp`、`.svg`）最多 50 MB，超过就当二进制；文本取前 256 KB，前 8000 字节有 NUL 就当二进制，超长时显示截断提示；其余只显示大小。`workspace/readFile` 只返回类型、大小和文本开头，图片和 PDF 的完整字节从 gateway 的受认证 HTTP `workspaceFile` 路由读取，查询参数带 `environmentId`，所以 Desktop 连接远端 Ollupi 时也不会误读本机或另一个 checkout。
 

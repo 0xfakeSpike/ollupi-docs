@@ -239,8 +239,8 @@ git log --pretty=format:'%s' | grep 'Run on ollupi'
 
 | 仓库 | 当前点位 | 责任 |
 |---|---|---|
-| `ollupi` | `v0.35.15` | Go 引擎与服务端、协议、存储、调度和 sandbox provider 编排；另发布 Linux amd64/arm64 容器 |
-| `ollupi-desktop` | `v0.8.19` | Electron 客户端与本地/远程编排器；本地模式分别启动打包的引擎和 Mac runner |
+| `ollupi` | `v0.35.16` | Go 引擎与服务端、协议、存储、调度和 sandbox provider 编排；另发布 Linux amd64/arm64 容器 |
+| `ollupi-desktop` | `v0.8.20` | Electron 客户端与本地/远程编排器；本地模式分别启动打包的引擎和 Mac runner |
 | `ollupi-sandbox-macos` | 当前 `main` | 独立 macOS Seatbelt runner，支持固定任务根与 provider 管理的工作区 |
 
 当前内置执行路径包括 Mac runner 与 Cloudflare provider。独立引擎部署把 sandbox endpoint 和凭据放在 `<home>/data/deployment.sqlite`；文件本身限制权限，但 token 并没有应用层加密。凡是写着“没有云 provider”“SQLite 只有一个连接”“八种子 agent”或“Desktop 由 Go sidecar 承载后端”的段落，都只能按它标注的历史时间理解。

@@ -43,8 +43,6 @@
 
 返回 `{data, more?, seq}`。顺序固定：没结束的在前，按 `id` 从小到大；结束的在后，按 `endedAt` 从近到远。`more` 为真表示还有没返回的，全部返回时不出现；`seq` 用来和后续 `todo/changed` 对齐。
 
-第一次读会顺带导入旧版放在 hub 工作区里的 `TODO.md` 与 `done/*.md`，见[中枢](/zh/engine/hub#待办的迁移)。
-
 ### todo/add
 
 | 参数 | 类型 | 必填 | 说明 |
@@ -114,7 +112,6 @@
 | 路径 | 职责 |
 |---|---|
 | `app/todos.go` | `Todos`、`Todo`、`AddTodo`、`UpdateTodo`；三层父子关系；200/2000/500 字上限；进出 `done`、`dropped` 时的 `endedAt` |
-| `app/todos_import.go` | 旧 `TODO.md`、`done/*.md` 的一次性导入 |
 | `store/sqlite/owned.go` | `todos` 表的读写；列表顺序 `ended_at IS NULL DESC, ended_at DESC, id`；写入后发事件 |
 | `store/sqlite/migrations/0012_todos.sql`、`0025_todo_parents.sql` | 表结构、索引与 `parent` 列 |
 | `gateway/owned.go` | `todo/list`、`todo/add`、`todo/update`；默认 500、上限 2000 |
