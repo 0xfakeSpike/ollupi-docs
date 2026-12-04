@@ -6,7 +6,7 @@ The website and documentation for the three Ollupi runtime components:
 - [ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop), the Electron client and local/remote runtime orchestrator; and
 - [ollupi-sandbox-macos](https://github.com/0xfakeSpike/ollupi-sandbox-macos), the independent macOS Seatbelt runner.
 
-The site is published at <https://0xfakespike.github.io/ollupi-docs/>. Unless a page says that it describes an older milestone, the current documentation tracks engine `v0.35.18`, Desktop `v0.8.22`, and the runner on its current `main` branch.
+The site is published at <https://0xfakespike.github.io/ollupi-docs/>. Unless a page says that it describes an older milestone, the current documentation tracks engine `v0.35.19`, Desktop `v0.8.23`, and the runner on its current `main` branch.
 
 ## Where things live
 

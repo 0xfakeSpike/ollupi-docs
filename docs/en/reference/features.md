@@ -1,6 +1,6 @@
 # Feature list
 
-This page is a current cross-component snapshot, checked on 2026-12-04 against engine `v0.35.18`, Desktop `v0.8.22`, and the macOS runner's current `main`. The [Chinese feature list](/zh/reference/features) gives the full UI-level inventory.
+This page is a current cross-component snapshot, checked on 2026-12-04 against engine `v0.35.19`, Desktop `v0.8.23`, and the macOS runner's current `main`. The [Chinese feature list](/zh/reference/features) gives the full UI-level inventory.
 
 ## Engine and server
 

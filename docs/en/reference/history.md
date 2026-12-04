@@ -40,8 +40,8 @@ As of 2026-12-04:
 
 | Repository | Current point | Responsibility |
 |---|---|---|
-| `ollupi` | `v0.35.18` | Go engine/server, protocol, store, scheduling and sandbox-provider orchestration; also published as a Linux amd64/arm64 container |
-| `ollupi-desktop` | `v0.8.22` | Electron client and local/remote orchestrator; starts a bundled engine and Mac runner as separate processes in local mode |
+| `ollupi` | `v0.35.19` | Go engine/server, protocol, store, scheduling and sandbox-provider orchestration; also published as a Linux amd64/arm64 container |
+| `ollupi-desktop` | `v0.8.23` | Electron client and local/remote orchestrator; starts a bundled engine and Mac runner as separate processes in local mode |
 | `ollupi-sandbox-macos` | current `main` | Independent macOS Seatbelt runner with fixed jobs and provider-managed workspaces |
 
 The built-in execution paths are the Mac runner and Cloudflare provider. Standalone engine deployments keep sandbox endpoints and credentials in `<home>/data/deployment.sqlite`; that file is permission-restricted but its tokens are not application-encrypted. Historical references to “no cloud provider”, one SQLite connection, eight subagent roles, or Desktop's Go sidecar describe an earlier milestone and are not the current architecture.

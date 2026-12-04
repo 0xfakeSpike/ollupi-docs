@@ -53,7 +53,7 @@
 
 ### workspace/resolve
 
-传入 `workspaceId` 和可选的 `environmentId`，从已保存的元数据和环境配置返回 `workspace: WorkspaceRow`，不会打开沙箱或访问文件系统。独立 Mac runner 在首次实际使用环境时记录根目录，此前返回空的 `rootPath`。已绑定的导入目录返回原路径。受管 checkout 返回在该环境内的目标路径，目录可以尚未创建。如果导入目录已不存在，引擎在准备 checkout 时复用来源匹配的托管仓库，或在该环境内克隆。成功后才清除旧路径。实际访问文件、Git、终端或运行 agent 时准备 checkout。返回的 `rootPath` 和 `environmentId` 描述这次解析结果，工作区的持久化记录保持原值。
+传入 `workspaceId` 和可选的 `environmentId`，从已保存的元数据和环境配置返回 `workspace: WorkspaceRow`，不会打开沙箱或访问文件系统。独立 Mac runner 在首次实际使用环境时记录根目录，此前返回空的 `rootPath`。已绑定的导入目录返回原路径。受管 checkout 返回在该环境内的目标路径，目录可以尚未创建。如果导入目录已不存在，引擎在准备 checkout 时复用来源匹配的托管仓库，或在该环境内克隆。成功后才清除旧路径。克隆期间每 15 秒检查下载进展，连续 5 分钟无进展时终止，单次克隆最多 30 分钟。实际访问文件、Git、终端或运行 agent 时准备 checkout。返回的 `rootPath` 和 `environmentId` 描述这次解析结果，工作区的持久化记录保持原值。
 
 ### workspace/rename
 

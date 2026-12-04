@@ -6,6 +6,6 @@ The desktop app is released on GitHub Releases for Apple silicon only; each rele
 
 The build script does not pin or fetch either Go source revision. It prints the engine's `git describe` and only warns on a dirty checkout; it does not validate the runner revision. A release operator must check both trees, run `pnpm protocol:check`, build with the approved `GOTOOLCHAIN`, and record all three versions in the release notes.
 
-This guide uses Desktop `v0.8.22`, Ollupi `v0.35.18`, and runner commit `ccae7d0` as its baseline. Record the exact source revisions used for each release.
+This guide uses Desktop `v0.8.23`, Ollupi `v0.35.19`, and runner commit `255833d` as its baseline. Record the exact source revisions used for each release.
 
 Prereleases must be marked as GitHub prereleases. Automatic checks use `releases/latest` and therefore see stable releases; a manual check also considers semver-valid beta releases.
