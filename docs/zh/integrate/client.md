@@ -4,7 +4,7 @@
 
 桌面端是现成的参照实现：`packages/client` 是类型化的连接，`packages/core/src/timeline.ts` 把通知合进本地状态，`apps/desktop/src/renderer/src/gateway/session.ts` 管连接和重连。下文提到"桌面端的做法"都指这几个文件。
 
-本页的代码和行为对着引擎 v0.17.1 实际跑过：一个最小宿主（`host.New` 配一个实现 `llm.Client` 的脚本化假模型和一个非只读工具 `deploy`，审批策略为适中，网关用单用户令牌）跑在本机，下面的客户端连上去，走通了普通回答、审批的接受和拒绝、结构化提问、错误令牌；标了"实测"的行为都来自对这个网关的脚本化试验。
+本页以引擎 `v0.35.14` 的当前契约为准。类型、方法、通知、HTTP 路径和限制都应从同版本 `protocol.schema.json` 生成或读取，不要沿用旧客户端手写的标识。
 
 ## 最小客户端
 
@@ -20,6 +20,7 @@ const approve = flag === '--approve'
 const ws = new WebSocket(url, ['ollupi.token', token])
 const pending = new Map() // our request id -> {resolve, reject}
 const ended = new Set() // calls already reported
+const streamed = new Map() // item id -> UTF-16 code units already printed
 let nextId = 0
 let threadId
 
@@ -52,7 +53,13 @@ const requests = {
 // Notifications may arrive before the reply to the call that caused them,
 // so they are matched by threadId, not by waiting for replies.
 const notifications = {
-  'item/agentMessage/delta': (p) => p.threadId === threadId && process.stdout.write(p.delta),
+  'item/delta': (p) => {
+    if (p.threadId !== threadId || p.type !== 'agentMessage') return
+    const have = streamed.get(p.itemId) ?? 0
+    if (p.offset !== have) return // duplicate or gap: wait for final item/changed
+    streamed.set(p.itemId, have + p.delta.length)
+    process.stdout.write(p.delta)
+  },
   'item/changed': ({ threadId: t, item }) => {
     const over = ['completed', 'failed', 'declined'].includes(item.status)
     if (t !== threadId || item.type !== 'toolCall' || !over || ended.has(item.id)) return
@@ -114,7 +121,7 @@ ws.onopen = async () => {
 }
 ```
 
-对上面那个网关，模型会调用 `deploy`，带 `--approve` 跑一次的输出（实测，回答是假模型把工具结果原样念出来）：
+例如模型调用 `deploy`，带 `--approve` 时输出可以是：
 
 ```text
 $ node client.mjs ws://127.0.0.1:18787/ secret "please deploy" --approve
@@ -132,7 +139,7 @@ Done: {
 [turn] completed
 ```
 
-不带 `--approve` 时这次调用以 `declined (the user declined this call)` 结束，模型收到"工具调用已停止"的提示后照常写完回答，这一轮仍是 `completed`。令牌错误时只打印 `cannot connect to ...`，退出码 1。
+不带 `--approve` 时这次调用以 `declined` 结束，模型可以在不给工具的最后一次请求中回答。令牌错误时浏览器 WebSocket 通常只能得到连接失败事件。
 
 `ended` 集合是必要的：同一个调用条目可能收到不止一条状态已经结束的 `item/changed`（比如它启动的子 agent 回报时会再发一次）。
 
@@ -175,7 +182,7 @@ Done: {
 
 打开着的会话用 `thread/resume` 而不是 `thread/read`：两者返回同样的一页，`thread/resume` 回复之后还会把这个会话和它的子 agent 会话里在等回答的请求再发一遍，这条连接上已经发过、还没回答的不重复发（`conn.asked`，实测）。
 
-桌面端的退避是 `min(5000, 250 × 2ⁿ)` 毫秒（`session.ts` 的 `MAX_BACKOFF_MS`），比契约建议的 `backoff` 急；它是本机 sidecar 的客户端，连的是同一台机器上的网关。
+桌面端的退避是 `min(5000, 250 × 2ⁿ)` 毫秒（`session.ts` 的 `MAX_BACKOFF_MS`），比契约建议的 `backoff` 急。它连接用户选中的网关：既可能是 Desktop 启动的本地独立 `ollupi serve`，也可能是外部部署，因此自建客户端不应把服务端假定为同机进程。
 
 ## 本地状态
 
@@ -233,7 +240,7 @@ class ThreadCopy {
   apply(method, p) {
     if (p.threadId !== this.threadId) return
     if (this.seq === null) return void this.early.push([method, p])
-    if (method === 'item/agentMessage/delta' || method === 'item/reasoning/textDelta') return this.stream(p, method)
+    if (method === 'item/delta') return this.stream(p)
     if (p.seq <= this.seq) return // already in the page
     if (method === 'thread/changed') this.thread = p.thread // null: deleted
     if (method === 'turn/changed') {
@@ -247,12 +254,14 @@ class ThreadCopy {
     }
   }
 
-  stream(d, method) {
+  stream(d) {
     const known = this.items.get(d.itemId)
     if (known && known.updated !== 0) return // already kept whole
-    const type = method === 'item/reasoning/textDelta' ? 'reasoning' : 'agentMessage'
-    const text = (known?.text ?? '') + d.delta
-    this.items.set(d.itemId, { id: d.itemId, turnId: d.turnId, seq: Infinity, updated: 0, type, status: 'inProgress', text })
+    const before = known?.text ?? ''
+    const units = before.length
+    if (d.offset !== units) return // duplicate or gap; final item/changed replaces it
+    const text = before + d.delta
+    this.items.set(d.itemId, { id: d.itemId, turnId: d.turnId, seq: Infinity, updated: 0, type: d.type, status: 'inProgress', text })
   }
 
   dropStreamed(turnId) {
@@ -280,15 +289,16 @@ v0.12.1 的网关在 `thread/read`、`thread/resume`、`cron/list` 读库到回�
 | `thread/changed` | 替换会话行；`thread` 为 `null` 表示已删除 |
 | `turn/changed` | 按 `turn.id` 替换或插入这一轮；结束了就丢掉这一轮还没落成条目的流式文本 |
 | `item/changed` | 按 `item.id` 替换或插入；本地的 `updated` 更大时保留本地的；`error` 条目出现时丢掉这一轮的流式文本 |
-| `item/agentMessage/delta`、`item/reasoning/textDelta` | 接到临时条目的 `text` 后面，见下一节 |
+| `item/delta` | 按 `type` 选择临时条目，`offset` 匹配后接到 `text` 后面，见下一节 |
 
-`updated` 是条目最近一次改动在会话日志里的位置，只增不减。不同提交的通知在网关里可能以和提交不同的顺序进入出站队列（由代码推断：提交之后各自发布，中间没有锁），按 `updated` 比较能挡住旧的那条。同一个条目也会收到 `updated` 不变的重复通知，替换了也无妨。
+`updated` 是条目最近一次改动在会话日志里的位置，只增不减。提交批次由 store 的单一 feed dispatcher 按顺序交付；客户端仍应按 `seq`/`updated` 幂等替换，因为重读快照与实时通知会重叠，同一个条目也可能以相同 `updated` 再出现。
 
 ### 增量
 
-增量只走通知，不进日志，不补发。它指向的 `itemId` 是这段文字将来要成为的条目，在模型回答完之前这个条目并不存在：
+`item/delta` 只走通知，不进日志，不补发。它同时承载正文与思考，字段有 `threadId`、`turnId`、`itemId`、`type`（`agentMessage` 或 `reasoning`）、`delta` 与 `offset`。`offset` 是这段增量在最终文本中的 UTF-16 码元位置，与 JavaScript 的 `string.length` 和字符串索引一致：
 
-- 收到一个本地没有的 `itemId` 的增量，建一个临时条目来接它（上面的代码用 `updated: 0` 标记，`seq` 放到最后），按 `type` 区分回答和思考。
+- 收到一个本地没有的 `itemId` 的增量，建一个临时条目，按 `type` 区分回答和思考。
+- 只有本地文本的 `length` 等于 `offset` 时才追加。较小是重复，较大表示中间有缺口；都不要盲目拼接，等待最终 `item/changed`。
 - 同一个 ID 的条目在 `item/changed` 里出现时，用它整个替换临时条目，`text` 以它为准。增量经过脱敏的缓冲，可能和最终文本不完全一致。
 - 这一轮结束、或者出现 `error` 条目时，丢掉这一轮剩下的临时条目：模型调用失败或这一轮被中断，那段文字永远不会落成条目。
 - 断线重连后，正在输出的回答不在读到的一页里，之前收到的增量也接不上；只能从重连之后的增量重新开始拼，等它的 `item/changed`。
@@ -313,9 +323,21 @@ v0.12.1 的网关在 `thread/read`、`thread/resume`、`cron/list` 读库到回�
 
 ### 会话状态
 
-`ThreadRow.status` 取值 `idle`、`active`、`waitingOnApproval`、`waitingOnUserInput`；子 agent 在等审批时，父会话的状态也是 `waitingOnApproval`。它适合驱动会话列表上的标记。想知道"这个会话自己是不是在等用户"，要看当前一轮的条目里有没有在等审批或回答的调用。
+`ThreadRow.status` 取值 `idle`、`active`、`waitingOnApproval`、`waitingOnUserInput`、`waitingOnClient`。`waitingOnClient` 表示这个会话自己的工具调用已交给一台在线设备，正在等描述或执行结果。子 agent 的审批和用户提问会向父会话汇总，设备等待不会；需要展示设备等待时应查看对应子会话及其当前条目的 `client`。
 
 未读标记由客户端比较 `repliedAt` 和 `readAt` 得出；用户看过之后调 `thread/markRead`，同一用户的其他连接收到 `thread/changed`，标记一起消失。
+
+### 客户端设备工具
+
+客户端可在 `initialize` 里带 `device: {id, name}` 和 `tools[]`，声明这台设备在线期间运行的 provider 与工具。工具可标 `describe`，让设备先说明本次调用会触及的内容；`fileArguments` 列出参数中哪些字段是执行环境文件路径。
+
+设备收到相关 `item/changed` 后调用 `clientTool/list` 领取只属于这个 device ID 的等待项：
+
+- `stage: "describe"` 时，用 `clientTool/describe` 返回 `text` 和权限匹配用的 `match`；无法描述时可用 `clientTool/result` 返回 `error`。
+- `stage: "call"` 时执行工具，再用 `clientTool/result` 返回 `output`、`error` 和可选的 base64 `files`。
+- 调用需要读它参数所指的环境文件时，用 `clientTool/readFile`；服务端只允许读取该调用声明的路径，并再次经过环境的读检查。
+
+每个阶段默认等两分钟（契约 `limits.deviceWaitSeconds`）；等待期间线程是 `waitingOnClient` 且不占运行槽位。相同 device ID 可有多条连接，先领取并回写的连接完成该请求；客户端应把 `clientTool/result` 做成按 `threadId + itemId + stage` 幂等的本地任务。
 
 ## 审批和提问
 
@@ -344,9 +366,14 @@ v0.12.1 的网关在 `thread/read`、`thread/resume`、`cron/list` 读库到回�
 
 `expectedTurnId` 和 `turnId` 取本地状态里"当前进行中的那一轮"：状态是 `inProgress` 的那一轮，一个会话最多一个。
 
-附件用 `{type: "file", path}`：`path` 是用户第一个执行环境里的绝对路径，引擎从那里读文件并复制一份。协议里没有上传文件内容的方法，所以客户端和用户的第一个环境不在同一台机器时，文件要先用别的途径放进那里。附件的数量和大小上限见[一轮与条目](/zh/integrate/protocol/turns#turn-start)，读回用 `attachment/read`。
+附件有两种输入：
 
-新建会话时 `environmentId` 选在哪个执行环境里运行，之后不能改；子 agent 会话跟随父会话。在工作区里的会话总在工作区的环境里，`environmentId` 省略即可，给了别的会被拒绝；不在工作区时省略是用户的第一个环境。可选的环境和部署提供的沙箱用 `environment/list` 列出，添加工作区时用 `environmentId` 指定文件夹在哪个环境里。
+- **设备本地文件。** 先向契约 `paths.upload`（当前 `POST /uploads`）发认证 HTTP 请求，body 是原始文件内容，`Content-Disposition` 带 filename，`Content-Type` 带 MIME。HTTP 请求必须用 `Authorization: Bearer <token>`；WebSocket 子协议不会自动给 HTTP 路径认证。返回的 `uploadId` 放进消息：`{type: "upload", uploadId}`。
+- **工作区文件。** 使用 `{type: "workspaceFile", workspaceId, path}`，`path` 相对工作区根。引擎在这个工作区实际解析出的环境/checkout 中读取。
+
+单个上传 body 最多 20 MiB；验证后仍执行附件类型限制（文本最多 256 KiB，图片 PNG/JPEG/GIF/WebP），一条消息最多 10 个附件。pending upload 只属于当前用户、只能消费一次、约一小时后过期，进程重启后也不能再用；失败后重新上传。消息提交后，用认证的 `GET /attachments/{thread}/{attachment}`（契约 `paths.attachment`）读取，响应带原 MIME、文件名、`private, immutable` cache header。
+
+新建会话时 `environmentId` 选择实际运行环境，之后不能改；子 agent 跟随父会话。GitHub repository workspace 不再固定一个环境：同一 `workspaceId` 可以在不同新会话中搭配不同 `environmentId`，每个环境首次使用时在 `repositories/<owner>/<repo>` 建 managed checkout。scratch、hub 和尚未迁移的本地导入仍有固定环境；省略环境时按工作区偏好或用户第一个环境选择。可选项用 `environment/list` 查询。
 
 ## 版本兼容
 
@@ -354,9 +381,9 @@ v0.12.1 的网关在 `thread/read`、`thread/resume`、`cron/list` 读库到回�
 
 `serverInfo.version` 是最终二进制主模块的版本，引擎嵌在别人的程序里时不是引擎的版本，本地构建是 `(devel)`，不能用来判断兼容。
 
-类型从契约生成，不要手写。契约是 JSON Schema（2020-12），所有类型都在 `$defs` 下，方法、通知、服务端请求在另外几段里按名字引用它们，见[契约的生成与测试](/zh/integrate/protocol#契约的生成与测试)。桌面端的 `packages/protocol/scripts/generate.mjs` 用 `go list -m` 找到 sidecar 依赖的那个引擎版本，读它的契约，用 `json-schema-to-typescript` 生成类型，再从 `methods`、`notifications` 等段生成方法表。
+类型从契约生成，不要手写。契约是 JSON Schema（2020-12），所有类型都在 `$defs` 下，方法、通知、服务端请求在另外几段里按名字引用它们，见[契约的生成与测试](/zh/integrate/protocol#契约的生成与测试)。桌面端的 `packages/protocol/scripts/generate.mjs` 直接读取 `OLLUPI_DIR` 指定或仓库旁边 Ollupi checkout 的 `gateway/protocol.schema.json`，保存一份生成时契约，用 `json-schema-to-typescript` 生成类型，再从 `methods`、`notifications` 等段生成方法表。Desktop 不固定服务器版本，连接时用 `protocolSha256` 识别契约是否一致。
 
-TypeScript 的最小做法：把 `$defs` 包进一个列出所有类型的根对象，交给 `json-schema-to-typescript`。下面这段对 v0.17.1 的契约跑过（`json-schema-to-typescript` 16.0.0），生成 135 个导出类型（134 个 `$defs` 加根对象）：
+TypeScript 的最小做法：把 `$defs` 包进一个列出所有类型的根对象，交给 `json-schema-to-typescript`。导出数量会随协议演进，不要写死：
 
 ```js
 import { readFileSync, writeFileSync } from 'node:fs'

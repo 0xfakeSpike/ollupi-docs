@@ -9,13 +9,13 @@ type Client interface {
 }
 ```
 
-一个客户端对应一条连接（connection）：一个 Base URL、一把密钥、一组声明了上限的模型和一个并发名额池。宿主在 `host.Config.Connections` 里按连接名放客户端，在 `host.Config.Models` 里列出可选的模型，每个模型指向一条连接，一条连接只能出现一次。`host/models.go` 把这两样合成 `run` 和 `app` 用的模型集合。
+模型由部署目录驱动。`account.ModelProvider` 保存 API 类型、Base URL、密钥和有序的 `ProviderModel`；每个模型保存调用并发、思考、图片能力和 `Limits`。一轮用 `<provider-id>/<model-name>` 作为 connection。目录持久化在私有的 `data/deployment.sqlite`，`host.New` 启动时读取，并在 `catalog/set` 或 `App.SetCatalog` 产生 feed 事件后热更新客户端。
 
 ## 为什么这样设计
 
 - **原生接口，而不是只走 OpenAI 兼容层。** Anthropic 和 Gemini 的思考内容带签名，要按服务商自己的格式原样送回，兼容层表达不了，所以它们各有原生客户端 `NewAnthropic`、`NewGemini`，每次回答另存一份服务商格式的原始消息。见[设计决策 12](/zh/reference/decisions#_12-原生-anthropic-与-gemini-接口)。
-- **上限由连接声明，引擎不猜。** 没声明上限的模型直接报错，引擎不按模型名猜。见[设计决策 18](/zh/reference/decisions#_18-出错即暴露)。
-- **并发名额按连接算，不按步骤算。** 只有模型调用占名额，工具执行不占，跑长工具的轮次不会挡住别人调用模型。见[设计决策 4](/zh/reference/decisions#_4-两层并发)。
+- **上限由目录中的模型声明，引擎不猜。** `ProviderModel.Limits` 保存时就校验，引擎不按模型名内置窗口表。见[设计决策 18](/zh/reference/decisions#_18-出错即暴露)。
+- **并发名额按 provider/model 算，不按步骤算。** `host` 为目录中的每个模型 dial 一个客户端；只有模型调用占名额，工具执行不占。见[设计决策 4](/zh/reference/decisions#_4-两层并发)。
 - **三个客户端统一重试 8 次。** 服务商短暂缺配额时，一轮变慢而不是失败。
 - **一次尝试 3 分钟没有任何数据就放弃。** 服务商接了连接却不回话时，调用不会一直占着名额，这次尝试按普通错误重试。
 - **连接只发自己的密钥和地址。** 三个 SDK 默认会读进程的环境变量；客户端把这些默认关掉，连接没填密钥时不会把服务自己的凭据发到别人的地址。
@@ -92,9 +92,9 @@ flowchart LR
 
 ## 连接与并发限制
 
-`connection` 是三个客户端共用的部分：声明的上限表和一个带缓冲的 channel。`calls` 小于等于 0 时取 `defaultCalls`，也就是 4。
+`connection` 是三个客户端共用的部分：声明的上限表和一个带缓冲的 channel。部署目录的 `ProviderModel.Calls` 为 0 时取 `defaultCalls`，也就是 4；负数在目录校验时被拒绝。
 
-- 名额按连接算，不按模型算。一条连接上的所有调用共用这些名额，包括压缩和记忆提炼的调用。
+- 名额按 `<provider>/<model>` 算。同一模型的普通回答、压缩和记忆提炼调用共用这些名额。
 - 只有模型调用占名额。工具执行不占，这一点和[执行模型](/zh/engine/execution)里的槽位是两回事。
 - 取名额会阻塞，直到有空位或 `ctx` 结束。
 - 重试期间调用一直占着名额，所以同时在途的调用数不超过上限。
@@ -191,7 +191,7 @@ OpenAI 兼容接口和 Gemini 用服务商的隐式前缀缓存，客户端不�
 
 记录器在宿主启动时创建（`host/host.go`），在同一个 errgroup 里跑 `Run`，日志里出现 `ModelResponded` 时被唤醒：
 
-- 订阅存储的变更事件（`Feed().SubscribeAll`），事件里带新的 `ModelResponded` 就把这个会话标脏并唤醒循环。回调运行在提交那批条目的 goroutine 上，所以它只记下会话名，不碰存储。
+- 订阅存储的变更事件（`Feed().SubscribeAll`），事件里带新的 `ModelResponded` 就把这个会话标脏并唤醒循环。回调由 feed 的单一 dispatcher 串行调用，所以仍只做记名和唤醒，不做阻塞 I/O。
 - 循环按会话补齐：一页 `batchSize` = 256 条，位置是 `(thread, seq)` 键而不是 rowid（删掉末行后 SQLite 会复用 rowid，会跳过条目）。
 - `stale` 刚开始为真，先扫全部会话；标脏的会话排满 256 个（`maxQueued`）时也退回全量扫。某个会话写失败时把它放回标脏队列（队列满或失败的就是全量扫时才置 `stale`）。
 - 写失败只记一条警告（`usage: a model response's tokens are not recorded yet; retrying`），`retryAfter` = 30 秒后重试。记录器不让宿主失败。
@@ -209,7 +209,7 @@ OpenAI 兼容接口和 Gemini 用服务商的隐式前缀缓存，客户端不�
 
 记忆提炼的调用不写 `ModelResponded`，所以不进这张表；它的花费只在服务商的账单里。
 
-`usage/query` 按 `from`（含）、`to`（不含）查当前用户的行，按 `day`、`workspace`、`model` 三种方式分组，`offsetMinutes` 决定按天分组时的时区。行永不删除：删掉会话之后，它的用量仍然计入。参数和返回格式见[用量查询](/zh/integrate/protocol/usage)。
+`usage/query` 按 `from`（含）、`to`（不含）查当前用户的行，可按 `day`、`workspace`、`provider`、`connection`、`model` 五种方式分组，`offsetMinutes` 决定按天分组时的时区。`connection` 用 provider 加模型名区分同名模型，`model` 会跨 provider 合并同名模型。行永不删除：删掉会话之后，它的用量仍然计入。参数和返回格式见[用量查询](/zh/integrate/protocol/usage)。
 
 ::: info 演进
 来自 `d2e0f0c`：以前用量只存在于每次回答的 `ModelResponded` 条目里，统计要自己扫日志求和；迁移 `0011_usage.sql` 加了 `usage` 表和三个索引，由后台记录器派生。
@@ -219,16 +219,15 @@ OpenAI 兼容接口和 Gemini 用服务商的隐式前缀缓存，客户端不�
 
 | 项 | 所在类型 | 含义 | 默认 |
 | --- | --- | --- | --- |
-| `Name` | `llm.Model` | 发给服务商的模型名 | 必填 |
-| `Connection` | `llm.Model` | 走哪条连接 | 必填 |
-| `Thinking` | `llm.Model` | `*bool`，思考开关 | 空，见上表 |
-| `Images` | `llm.Model` | 是否接受图片 | `false` |
-| `Context` | `llm.Limits` | 上下文窗口 | 必填，须为正 |
-| `Output` | `llm.Limits` | 回答上限 | 必填，须为正 |
-| `MaxInput` | `llm.Limits` | 模型自己的输入上限，JSON 名 `input` | 0，表示没有 |
-| `calls` | 构造参数 | 这条连接的并发调用数 | 4 |
+| `Name` | `account.ProviderModel` | 发给服务商的模型名 | 必填 |
+| `Calls` | `account.ProviderModel` | 这个 provider/model 的并发调用数 | 0，客户端取 4 |
+| `Thinking` | `account.ProviderModel` | `*bool`，思考开关 | 空，见上表 |
+| `Images` | `account.ProviderModel` | 是否接受图片 | `false` |
+| `Context` | `ProviderModel.Limits` | 上下文窗口 | 必填，须为正 |
+| `Output` | `ProviderModel.Limits` | 回答上限 | 必填，须为正 |
+| `MaxInput` | `ProviderModel.Limits` | 模型自己的输入上限，JSON 名 `input` | 0，表示没有 |
 
-上限按模型名放在构造客户端时传入的 `limits` 表里。模型没有声明上限时，`Limits` 报错 `llm: the context limits of model "..." are not declared; declare them on its connection`。引擎不内置任何模型表，桌面端怎么填这些值见[配置](/zh/app/config)，嵌入方怎么填见[配置项](/zh/integrate/config)。
+provider 还保存 `ID`、`API`、`BaseURL`、`APIKey`。`APIKey` 以明文保存在权限不宽于 `0600` 的 `deployment.sqlite`，备份与日志都要按密钥处理。引擎不内置模型窗口表；桌面端怎么填见[配置](/zh/app/config)，嵌入方见[配置项](/zh/integrate/config)。
 
 ### 窗口怎么分
 
@@ -236,11 +235,11 @@ OpenAI 兼容接口和 Gemini 用服务商的隐式前缀缓存，客户端不�
 
 ### 启动检查和选择模型
 
-`host.New` 用 `newModels` 检查模型列表：至少一个模型，每个都有连接名和名字，连接不重复，连接有客户端。配了记忆提炼的模型（`host.Config.Memory`）时，它的上限在启动时就读一遍，没声明就启动失败。其余模型的上限到第一次用它时才读。
+`host.New` 打开 store 后读取部署目录，再由 `newModels` 校验并 dial。空目录是合法状态；这时网关能启动，但发送新一轮会得到“deployment serves none”。目录整体替换时先校验，未变化的模型复用已有客户端；某个新客户端 dial 失败时，运行中的旧目录保留并写一条 `slog` 错误。
 
-一轮用哪个模型，在它排队时（`app.pickModel`）按顺序决定：这次请求指定的连接，会话上一轮的连接，`Models` 的第一个。指定的连接不在列表里时拒绝这条消息（`connection "..." is unavailable`）。选定之后，`app` 读这个模型的上限，检查消息大小和图片，再按输入预算选主 agent 的角色，模型和角色都记在这一轮上，见[精简模式](/zh/engine/context#精简模式)。hub 工作区里的会话不走这条：`app.queue` 直接给它 `hub-main-agent`，不管输入预算，见[中枢工作区](/zh/engine/hub)。已经排队的轮次到运行时发现连接不在了，这一轮失败。
+一轮用哪个模型，在排队时（`app.pickModel`）按顺序决定：这次请求指定的 connection、会话上一轮的 connection、用户 `Settings.Model`（仍在目录中时）、目录的第一个模型。指定的 connection 不在目录里时拒绝消息。选定后，`app` 用目录里的 limits 检查消息与图片，再按输入预算选主角色；模型和角色都写进 `TurnQueued`。hub 工作区仍固定 `hub-main-agent`。已经排队的轮次若模型后来被移除，运行时失败并提示为新轮次另选模型。
 
-`host.Config.ClientFor(user, connection)` 可以给用户配自己的客户端，让模型调用走用户自己的密钥。窗口仍按 `Connections` 里共享客户端声明的上限计算。
+`Settings.LearnModel` 独立选择提炼记忆的模型；为空、学习关闭或 connection 已不在目录时不发学习请求。`host.Config.ClientFor(user, connection)` 可以让调用走用户自己的客户端；可选模型、图片能力和窗口仍按部署目录里的 `ProviderModel` 计算。`host.Config.Dial` 则替换目录模型的客户端构造过程。
 
 ## 附件
 
@@ -257,8 +256,8 @@ Token 估算在加附件时算好，记在附件的 `Tokens` 上（`app/attachme
 - **重试期间一直占着名额和槽位。** 等待全部算上约 40 秒，每次尝试最多再等 3 分钟空闲，同一连接上的其他调用要排队等。
 - **会话中途换服务商会丢掉签名。** 旧的原始消息被忽略，按 `Content` 和 `ToolCalls` 重建，思考内容的签名不再回放，见[思考内容和签名回放](#思考内容和签名回放)。
 - **OpenAI 兼容接口不声明回答上限。** 回答能有多长由服务商的默认值决定。
-- **用户自己的客户端仍按共享连接算窗口。** `ClientFor` 换的是密钥和请求的去处，输入预算和回答上限仍取 `Connections` 里共享客户端声明的上限。
-- **模型的上限到用时才检查。** 除了记忆提炼的模型，启动时不读上限；没声明上限的模型能启动，用它的第一条消息才被拒绝。
+- **用户自己的客户端仍按部署目录算窗口。** `ClientFor` 换的是请求去处，输入预算、图片能力和回答上限仍取 `ProviderModel`。
+- **目录可以为空。** 服务能启动和配置，但新轮次没有模型可运行。
 - **有图片的会话不能换到不接受图片的模型。** 新消息会被拒绝，不会去掉旧图片再发。
 
 ## 代码位置
@@ -273,7 +272,8 @@ Token 估算在加附件时算好，记在附件的 `Tokens` 上（`app/attachme
 | ollupi | `pkg/llm/anthropic.go` | Anthropic 客户端、`replayable` 哈希链 |
 | ollupi | `pkg/llm/gemini.go` | Gemini 客户端 |
 | ollupi | `pkg/llm/tokens.go` | `EstimateTokens` |
-| ollupi | `host/models.go` | 模型列表检查、按连接取上限和客户端、`ClientFor` |
+| ollupi | `host/models.go`、`account/models.go` | 部署目录、`Dial`、按 connection 取 limits/client、`ClientFor` |
+| ollupi | `store/sqlite/deployment.go`、`catalog.go` | `deployment.sqlite`、目录 revision、provider/model 读写 |
 | ollupi | `app/app.go`、`app/turns.go` | 选择模型、消息大小和图片检查、选择角色 |
 | ollupi | `app/attachments.go` | 附件校验、token 估算 |
 | ollupi | `run/model.go` | 发送请求、脱敏、检查回答、记录用量和 Native |

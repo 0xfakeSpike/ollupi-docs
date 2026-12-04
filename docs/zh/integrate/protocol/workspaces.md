@@ -6,7 +6,7 @@
 
 `environment/list` 返回已有环境、事件序号和当前部署提供的沙箱。每个用户的第一个环境不可删除。可用的提供者由部署配置决定。Cloudflare bridge 配置后才会提供 Cloudflare 沙箱，Desktop 也可以继续打开已有的本机环境。
 
-`thread/start` 接受 `workspaceId` 和 `environmentId`。指定项目工作区时可为新会话选择环境。省略环境时使用导入目录的环境，项目没有导入目录时使用用户的第一个环境。省略工作区时使用所选环境的临时工作区。会话保留创建时的工作区和环境，子 agent 继承两者。
+`thread/start` 接受 `workspaceId` 和 `environmentId`。只有带 `githubUrl` 的 repository project 可为新会话选择任意属于本人的环境；scratch、hub 和未链接仓库的旧固定目录 project 只能用保存的环境。省略环境时使用工作区保存的导入环境，没有时使用用户的第一个环境。省略工作区时使用所选环境的 scratch 工作区。会话始终保存创建时的工作区和环境，子 agent 继承两者。
 
 `workspace/list` 返回保存的工作区描述。新登记的仓库可以还没有检出，因此 `rootPath` 和 `environmentId` 可以是空字符串。需要某个环境里的绝对路径时使用 `workspace/resolve`。
 
@@ -14,7 +14,7 @@
 
 | `kind` | 用途 |
 | --- | --- |
-| `project` | GitHub 项目。已有目录可以通过 `workspace/linkRepository` 补上仓库链接。 |
+| `project` | 项目。当前 `workspace/add` 新建的是 GitHub repository project；旧固定目录 project 可通过 `workspace/linkRepository` 补上仓库链接，链接前仍固定在原环境。 |
 | `scratch` | 环境自带的临时工作区。 |
 | `hub` | 用户的中枢工作区，由 `workspace/startHub` 按需创建。 |
 
@@ -155,7 +155,7 @@
 
 整体替换，结果是 `workspace`，发 `workspace/changed`。两个列表都省略等于恢复默认：只有 `OptIn` 里的提供方关着。
 
-运行时，在工作区这一层权限之后、会话这一层之前多一层"这个工作区的提供方"：关掉的是 `OptIn` 里没被 `enabled` 的，加上 `disabled` 里的，所以同一个名字两边都写时 `disabled` 生效。这一层对所有角色生效，从这一轮的下一步起用上；`tool/list` 列的注册表不受它影响。不属于工作区的会话只关掉 `OptIn` 里的提供方。
+运行时，在工作区这一层权限之后、会话这一层之前多一层"这个工作区的提供方"：关掉的是 `OptIn` 里没被 `enabled` 的，加上 `disabled` 里的，所以同一个名字两边都写时 `disabled` 生效。这一层对所有角色生效，从这一轮的下一步起用上；`tool/list` 列的注册表不受它影响。当前每个会话都有工作区，省略项目时同样使用 scratch 工作区的这一层。
 
 | 情况 | 结果 |
 |---|---|
@@ -210,9 +210,9 @@
 
 | 情况 | 结果 |
 |---|---|
-| 不是第一个环境，里面没有会话也没有工作区 | 删除，发 `environment/changed`，其中 `environment` 为 `null`；然后由提供者清掉它的沙箱 |
+| 不是第一个环境，没有会话选择它，也没有非 scratch 工作区仍绑定它 | 删除环境及其 scratch 工作区，发 `environment/changed`，其中 `environment` 为 `null`；然后由提供者清掉它的沙箱 |
 | 用户的第一个环境 | `-32602` `environment <名字>: it is the first environment of the user, made with them, and stays` |
-| 有会话在这个环境里（包括已归档的会话和子 agent 会话），或有工作区在这个环境里（包括已归档的） | `-32602` `environment <名字>: a conversation or a workspace is in the environment` |
+| 有会话选择这个环境（包括已归档和子 agent 会话），或有非 scratch 工作区仍绑定它（包括已归档的固定工作区，以及仍保存导入环境的 repository project） | `-32602` `environment <名字>: a conversation or a workspace is in the environment` |
 | 环境已经删了，提供者清沙箱失败 | `-32000`，服务端日志里是 `the environment is deleted, but its sandbox may be left: …`；`environment/changed` 已经发出 |
 
 删除环境前需要处理仍引用这个环境的会话和工作区。沙箱的清理由提供者负责。
@@ -220,6 +220,40 @@
 ::: info 演进
 v0.12.1 的 `environment/add` 遇到同名环境时返回已有的那一行，`environment/delete` 返回删掉的那一行，`workspace/add` 对已有的工作区也发通知。`b9b330f` 把每个操作改成一次检查加一个事务，同名环境直接拒绝；`499f96f` 让通知只来自存储的变更流，没写库就没有通知，`environment/delete` 也改成返回 `{}`。之后 `environment/add` 的 `kind`（只能是 `machine`）换成了 `provider` 和 `config`，`environment/list` 多了 `providers`；以前本机环境（`kind` 为 `local`）删不掉，现在删不掉的是用户的第一个环境。
 :::
+
+## 工作区文件、Git 与终端
+
+这些操作都在工作区实际所在的沙箱里执行。仓库项目可以在多个环境各有一份受管检出，所以参数除 `workspaceId` 外都接受可选的 `environmentId`；省略时按工作区导入目录或用户的第一个环境解析。路径都是相对工作区根目录、用 `/` 分隔，不能借符号链接越出根目录。
+
+### 文件与文件夹
+
+| 方法 | 参数 | 结果 |
+|---|---|---|
+| `workspace/listFiles` | `workspaceId`、`environmentId?`、`path?` | `data: FileEntryRow[]`；每项只有 `name` 和 `kind`（`file` / `folder`） |
+| `workspace/readFile` | 同上 | `FilePreviewRow`：文本开头，或图片/PDF 的类型与大小；过长时 `truncated: true` |
+| `workspace/statFile` | 同上 | `{kind?}`；不存在、越界或不是文件/文件夹时省略 |
+| `environment/listFolders` | `environmentId?`、绝对 `path?` | 当前 `path`、可选 `parent` 和下一层 `folders`；省略路径从环境自己的文件夹开始 |
+| `environment/makeFolder` | `environmentId?`、绝对 `parent`、`name` | `{path}` |
+
+图片/PDF 等完整内容不塞进 JSON-RPC。用契约 `paths.workspaceFile` 的 `GET /workspaces/{workspace}/files/{path...}`，带和网关相同的认证头；仓库在非默认环境时加查询参数 `environmentId`。响应禁止缓存并带 `nosniff`。
+
+### Git 改动
+
+| 方法 | 作用 |
+|---|---|
+| `workspace/changes` | 返回是否是仓库、当前分支或 detached HEAD，以及每个文件的 `kind`、`staged`、增删行数。 |
+| `workspace/diff` | 传一个 `path`；未跟踪文件另传 `untracked: true`。返回文本和是否截断。 |
+| `workspace/stage` / `workspace/unstage` | 用 `paths: string[]` 暂存或取消暂存。 |
+| `workspace/discard` | 传 `path` 和调用 `changes` 时得到的 `kind`：已跟踪内容恢复到 `HEAD`；新增或未跟踪文件从索引移除并送进该环境的废纸篓，可由用户恢复。 |
+| `workspace/commit` | 传 `message`，返回提交 `hash` 和 `subject`。它只提交已经暂存的内容，不替调用方自动暂存。 |
+
+这些方法以用户身份在该沙箱内操作 Git；没有仓库、路径或状态在读取后发生变化时会按当前状态失败。客户端做丢弃等破坏性操作前应自己确认，网关方法本身不弹审批框。
+
+### 终端
+
+`terminal/open` 接受 `workspaceId`、`environmentId?`、`cols`、`rows`，启动或找回这个用户在该工作区的登录 shell，返回 `terminalId`。`terminal/resize` 和 `terminal/close` 用这个 ID。
+
+终端数据走 `paths.terminal` 的 WebSocket `/terminals/{terminal}`，认证方式与主网关相同。服务器先发已有的滚屏内容，之后用二进制消息发输出；客户端用文本或二进制消息写输入。单条输入最多 1 MiB。shell 退出时正常关闭，原因是 `exit <code>`；客户端读得太慢时用 1013 关闭，重新连接可从滚屏继续。仅断开 WebSocket 会让终端继续运行；显式调用 `terminal/close` 后，工作区立即不再被它占用。
 
 ## 通知
 
@@ -271,21 +305,21 @@ ID 和时间精度不一，是因为升级到 v0.12.0 时 migration 0007 在 SQL
 
 ### WorkspaceKind 和 WorkspaceProviders
 
-`WorkspaceKind` 是字符串枚举 `project`、`scratch`、`hub`。`WorkspaceProviders` 是 `{enabled?: string[], disabled?: string[]}`，空列表不发。
+`WorkspaceKind` 是返回行里的字符串枚举 `project`、`scratch`、`hub`；当前 `workspace/add` 没有 `kind` 参数，它只登记 GitHub repository project。`WorkspaceProviders` 是 `{enabled?: string[], disabled?: string[]}`，空列表不发。
 
 ### 参数类型
 
-`WorkspaceAddParams`、`WorkspaceRenameParams`、`WorkspaceMoveParams`、`WorkspaceArchiveParams`、`WorkspaceLinkRepositoryParams`、`WorkspaceIDParams`、`WorkspacePermissionsParams`、`WorkspaceInstructionsParams`、`WorkspaceProvidersParams`（`workspaceId` 加内嵌的 `WorkspaceProviders`）、`EnvironmentAddParams`、`EnvironmentRenameParams`、`EnvironmentDeleteParams` 的字段就是上面各方法的参数表；结果类型 `WorkspaceListResult`、`WorkspaceResult`、`EnvironmentResult` 只是包了一层 `data` 或 `workspace`、`environment`，`EnvironmentListResult` 另有 `providers`。通知类型是 `WorkspaceResult` 和 `EnvironmentChangedNotification`。
+`WorkspaceAddParams`、`WorkspaceRenameParams`、`WorkspaceMoveParams`、`WorkspaceArchiveParams`、`WorkspaceLinkRepositoryParams`、`WorkspaceIDParams`、`WorkspacePermissionsParams`、`WorkspaceInstructionsParams`、`WorkspaceProvidersParams`（`workspaceId` 加内嵌的 `WorkspaceProviders`）、`EnvironmentAddParams`、`EnvironmentRenameParams`、`EnvironmentDeleteParams` 的字段就是上面各方法的参数表；文件、Git、终端类型见[协议类型索引](/zh/integrate/protocol-types#工作区与执行环境)。结果类型 `WorkspaceListResult`、`WorkspaceResult`、`EnvironmentResult` 只是包了一层 `data` 或 `workspace`、`environment`，`EnvironmentListResult` 另有 `providers`。通知类型是 `WorkspaceChangedNotification` 和 `EnvironmentChangedNotification`。
 
 ## 错误与边界
 
 | 错误码 | 本模块里的触发条件 |
 |---|---|
-| `-32602` | 缺必填参数；路径无效、不为空、在工作区里面或已是别的工作区；名称不合法或重名；工作区的 `kind` 不合法；环境的 `provider` 不是部署提供的或 `config` 被提供者拒绝；会话为固定目录的工作区指定了不同环境；说明超长；提供方名字不存在；删第一个环境或在用的环境；权限设置不合法 |
+| `-32602` | 缺必填参数；路径无效、不为空、在工作区里面或已是别的工作区；名称不合法或重名；环境的 `provider` 不是部署提供的或 `config` 被提供者拒绝；会话为 scratch、hub 或旧固定目录 project 指定了不同环境；说明超长；提供方名字不存在；删第一个环境或在用的环境；权限设置不合法 |
 | `-32004` | 工作区或环境不存在，或属于别的用户（ID 为空也是这样）；`thread/start` 的 `workspaceId`、`environmentId` 也一样 |
 | `-32014` | 在已归档的工作区里开会话或开始新的一轮 |
 | `-32016` | `workspace/move` 时工作区里有会话不空闲，或另一次搬家在进行；搬家期间在这个工作区里开始新的一轮 |
-| `-32000` | 环境的沙箱打不开、`Box.Move` 失败、搬家后改库失败；删环境后提供者清沙箱失败；`setKind`、`updateProviders` 取工具清单失败 |
+| `-32000` | 环境的沙箱打不开、`Box.Move` 失败、搬家后改库失败；删环境后提供者清沙箱失败；`updateProviders` 取工具清单失败；文件、Git 或终端操作的底层沙箱调用失败 |
 
 边界：
 
@@ -298,11 +332,12 @@ ID 和时间精度不一，是因为升级到 v0.12.0 时 migration 0007 在 SQL
 
 | 路径 | 职责 |
 |---|---|
-| `gateway/owned.go` | `workspace/*`、`environment/*` 的处理函数，`archived` 必填的检查 |
+| `gateway/owned.go` | 工作区与环境元数据的方法，`archived` 必填的检查 |
+| `gateway/workspacefiles.go`、`gateway/terminals.go` | 文件、Git、文件夹选择、终端方法和附加 HTTP/WebSocket 路径 |
 | `gateway/server.go` | 把变更流里的事件转成 `workspace/changed`、`environment/changed` |
 | `gateway/protocol.go` | 参数和结果类型、方法表 |
 | `gateway/wire.go` | `WorkspaceRow`、`EnvironmentRow` |
-| `app/owned.go` | `AddWorkspace`、`RenameWorkspace`、`MoveWorkspace`、`ArchiveWorkspace`、`StartHub`、`LinkWorkspaceRepository`、`UpdateWorkspaceInstructions`、`UpdateWorkspaceProviders`、`AddEnvironment`、`RenameEnvironment`、`DeleteEnvironment` |
+| `app/owned.go`、`app/files.go`、`app/changes.go`、`app/terminals.go` | 元数据、文件预览、Git 改动和终端的应用层校验 |
 | `app/settings.go` | `UpdateWorkspacePermissions` |
 | `app/threads.go` | `StartThread` 选工作区和环境，为仓库项目选择环境 |
 | `app/turns.go` | `usableWorkspace`：归档和搬家中的工作区不能开始新的一轮 |

@@ -70,7 +70,7 @@ Ollupi 把池化做在运行时层。四个条件都要求运行时知道循环�
 | 条件 | Ollupi 的实现 |
 |---|---|
 | 分开调度，各设上限 | 三个上限，各对应一种瓶颈。会话池：固定数量的槽位，总量和每个用户的上限可配置，子 agent 和定时任务都是池中的普通会话。模型调用：按服务商配额限流，工具执行不占用模型调用的名额。工具池：转入后台的工具调用在此排队，总量和每个用户的上限可配置；模型收到"已开始"后继续其他工作 |
-| 运行时与沙箱分离 | 命令和文件操作都经由同一个沙箱接口；本机使用 macOS 的系统沙箱，也可接入云端沙箱 |
+| 运行时与沙箱分离 | 命令和文件操作都经同一套 provider/Box 接口；当前部署可用独立 macOS Seatbelt runner、Cloudflare provider 或宿主自定义 provider |
 | 运行时无会话状态 | 每个会话一份只追加的日志，状态由日志计算得出；进程内存只记录槽位占用；进程退出后由备用进程接管，容量通过增加分片（shard）扩展 |
 | 唤醒时不盲目重做 | 工具执行前，日志先记录"开始"；中途中断的调用标记为"可能已生效" |
 
@@ -95,19 +95,29 @@ Ollupi 把会话放在一个进程、一个数据库中，优势在单机效率�
 | 共享运行时比每会话一个进程更省内存 | 每个活跃会话约 112 KB；每会话一个进程时，Ollupi 为 17.7 MB，DeepSeek Harness 为 129 MB |
 | 共享上限下，突发流量不导致失败 | 3000 个轮次同时提交、配额 256：Ollupi 全部完成，没有 429；另外三个只完成 483–1764 个 |
 | 进程被杀后从断点继续，不重做 | 500 个会话运行中杀进程 30 次：600 个轮次全部完成，110 个被打断的调用重做 0 次 |
-| 满载时的延迟 | 1536 个会话并发，每轮只比单独运行（17 秒）慢约 5%；4096 个时中位数 48.2 秒，多出的时间几乎都在等唯一的 SQLite 连接 |
+| 满载时的延迟（历史 v0.18.0 存储） | 1536 个会话并发，每轮只比单独运行（17 秒）慢约 5%；4096 个时中位数 48.2 秒，多出的时间几乎都在等当时唯一的 SQLite 连接 |
 | 虚拟机中挂起的 agent 的资源占用 | 待补 |
 | 备用进程的接管时间 | 租约 1.5 秒时，中位数 1.3 秒；杀进程 8 次，480 个轮次全部完成 |
 | 同一分片中重度用户对其他用户的影响 | 一个用户占满全部槽位时，其他用户等 206 秒；每用户槽位上限设为 64 后只等 8 毫秒，每轮 17.1 秒，和单独运行相同 |
 | 多用户之间的公平性 | 待补 |
 | 增加分片能否线性扩容 | 同一台机器上，4096 个会话分到 1 / 2 / 4 个分片，每秒 84.9 / 116.3 / 144.4 个轮次，4 个分片时机器先到上限；分片各占一台机器时待补 |
 
-已有数据来自[性能基准](/zh/benchmarks/)和[与其他 harness 对照](/zh/benchmarks/#对比)：模拟的模型和工具，一台 8 GB 内存的 Apple M1；Ollupi 测于 v0.18.0（2026-11-19），每项一次。仍空白的几项见[接下来要测的](/zh/benchmarks/plan)。
+已有数据来自[性能基准](/zh/benchmarks/)和[与其他 harness 对照](/zh/benchmarks/#对比)：模拟的模型和工具，一台 8 GB 内存的 Apple M1；Ollupi 测于 v0.18.0（2026-11-19），每项一次。当前存储已经改为四个读连接和一条串行写队列。旧数字对它记录的版本仍有效，但“单连接是瓶颈”不是当前实现的实测结论，必须用同一套基准重跑。仍空白的几项见[接下来要测的](/zh/benchmarks/plan)。
 
-## 两个项目
+## 三个运行组件
 
-- **[ollupi](https://github.com/0xfakeSpike/ollupi)**，引擎：面向服务大量用户的宿主的 Go 库。入门见[把引擎嵌进服务](/zh/integrate/embed)。
-- **[ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop)**，基于引擎的 macOS 应用，是引擎最简单的实际部署：单用户、多会话，作者每天使用。入门见[桌面端上手](/zh/app/install)。
+- **[ollupi](https://github.com/0xfakeSpike/ollupi)** 是 Go 引擎与服务端，负责调度、持久化、协议和 provider 编排，可直接运行或使用发布的 Linux 容器。入门见[把引擎嵌进服务](/zh/integrate/embed)。
+- **[ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop)** 是 Electron 客户端与编排器，连接本地或远程 Ollupi 服务，并把浏览器能力作为设备工具提供给引擎。入门见[桌面端上手](/zh/app/install)。
+- **[ollupi-sandbox-macos](https://github.com/0xfakeSpike/ollupi-sandbox-macos)** 是独立 macOS Seatbelt runner。Desktop 可以打包启动它，其他引擎也可以通过带认证的 TLS 服务连接它。
+
+```mermaid
+flowchart LR
+  D["Desktop 或其他客户端"] -->|"JSON-RPC / WebSocket"| E["Ollupi 引擎/服务端"]
+  D -->|"设备工具"| E
+  E -->|"Mac provider"| M["macOS runner"]
+  E -->|"Cloudflare provider"| C["Cloudflare 沙箱"]
+  E -->|"自定义 provider"| X["其他 Box"]
+```
 
 后续计划见[路线图](/zh/roadmap)。
 

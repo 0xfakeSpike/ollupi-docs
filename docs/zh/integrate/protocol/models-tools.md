@@ -1,14 +1,16 @@
-# 模型、工具与 MCP
+# 模型、技能、工具与 MCP
 
-客户端用 `model/list`、`tool/list`、`mcpServer/list` 知道这个用户能选哪些模型、agent 手上有哪些工具、他的 MCP 服务器配了什么、连上了没有，用 `mcpServer/set`、`mcpServer/delete` 增删改他的 MCP 服务器，用 `mcpServer/changed` 跟上。会话里的每条工具调用条目（item）按提供方和工具名解读，其中 21 个内置工具的参数或输出在契约里有类型，其余都是通用 JSON。模型怎样调用、工具怎样执行，见[模型接入](/zh/engine/models)、[工具](/zh/engine/tools)和[技能与 MCP](/zh/engine/skills-mcp)。
+客户端用 `catalog/*` 管理部署的模型目录，用 `model/list` 读取当前身份能选的模型；用 `skill/*` 管理这个身份的技能，用 `tool/list`、`mcpServer/*` 查看和修改工具来源。目录、模型、技能和 MCP 的变化都带 `seq` 通知。会话里的工具调用条目按提供方和工具名解读；当前契约给 16 个内置工具的参数或输出定了类型，其余是通用 JSON。模型怎样调用、工具怎样执行，见[模型接入](/zh/engine/models)、[工具](/zh/engine/tools)和[技能与 MCP](/zh/engine/skills-mcp)。
 
 示例来自对本机网关的脚本试验（假模型 `m`、单用户、本机沙箱），省略了 `"jsonrpc":"2.0"`。
 
 ## 概念与状态
 
-**模型**由宿主（host）在 `host.Config.Models` 里配好，所有用户看到同一份列表。每个模型绑一条连接（connection），一条连接只给一个模型用（`host.New` 启动时检查，重复时报 `connection "…" is listed twice`），所以客户端用 `connection` 指代模型。列表的第一个是默认模型。一轮（turn）排队时选定模型并记进 `TurnRow.model`，这一轮之后不再改变，见[一轮与条目](/zh/integrate/protocol/turns)。
+**模型目录**属于部署，存在 `<Home>/data/deployment.sqlite`。每个提供方是一种 API、地址、密钥和一组模型；连接名是 `<提供方>/<模型>`。只有运营者能用 `catalog/read`、`catalog/set` 读写包含密钥的完整目录。普通连接只从 `model/list` 看到可用模型，不会收到密钥。每个身份在设置里选择新会话默认模型和学习记忆的模型；选项不在目录里时，新会话回退到目录第一项，记忆提炼不调用模型、直接越过轮次。一轮排队时把模型记进 `TurnRow.model`，之后不变。
 
-**工具**按用户分：引擎内置的提供方、宿主在 `host.Config.Tools` 里加的提供方（比如桌面端的浏览器工具），加上这个用户自己的 MCP 服务器，合成一张注册表。每个工具属于一个提供方（provider），条目和工具列表里都带着它的 id。注册表要求提供方 id 和工具名都唯一，重复时这个用户的注册表建不出来。
+**工具**按身份分：引擎内置提供方、宿主在 `host.Config.Tools` 里加的提供方、连接设备临时声明的工具，以及这个身份自己的 MCP 服务器，合成一张注册表。桌面浏览器现在是[设备工具](/zh/integrate/protocol/devices)，不再装进服务器 sidecar。每个工具属于一个提供方，条目和工具列表都带它的 ID。`ToolDescriptor.roles` 直接列出哪些 agent 角色能得到它。
+
+**技能**也按身份持久化。一个技能包含名称、说明、版本、指令、文本资源和角色列表；改动后无需重启，从 agent 下一步起生效。`skill/parse` 只解析客户端选中的文件夹，不写库；`skill/set` 才保存。
 
 **MCP 服务器**按用户存在库里，每行是一份 `MCPServerConfig`：名字，加一个 stdio 命令或一个 HTTP 地址。服务器名就是它的提供方 id，它的工具名形如 `<服务器名>__<工具名>`。服务器在这个用户第一次需要工具时启动，stdio 服务器在用户第一个执行环境的沙箱（`Box`）里运行，那个沙箱能给全权时以全权运行，HTTP 服务器经这个 Box 的网络出去；连不上的服务器只是被跳过，它的工具不出现，状态里记下原因。增删改任何一个服务器后，这个用户的服务器全部关掉，下次需要时重新连。
 
@@ -30,16 +32,16 @@ v0.12.1 的 MCP 服务器由宿主在配置里给出，所有用户共用，协�
 
 ```json
 → {"id":10,"method":"model/list","params":{}}
-← {"id":10,"result":{"data":[{"name":"m","connection":"main"}],"default":"main"}}
+← {"id":10,"result":{"data":[{"name":"m","connection":"main/m"}],"default":"main/m","seq":20}}
 → {"id":11,"method":"mcpServer/list","params":{}}
-← {"id":11,"result":{"data":[]}}
+← {"id":11,"result":{"data":[],"seq":20}}
 ```
 
 加一个 stdio 服务器。网关先发 `mcpServer/changed`，再原样回复这份配置：
 
 ```json
 → {"id":12,"method":"mcpServer/set","params":{"name":"broken","command":"ollupi-no-such-mcp-command","env":{"TOKEN":"abc"}}}
-← {"method":"mcpServer/changed","params":{"name":"broken","server":{"name":"broken","command":"ollupi-no-such-mcp-command","env":{"TOKEN":"abc"}}}}
+← {"method":"mcpServer/changed","params":{"name":"broken","server":{"name":"broken","command":"ollupi-no-such-mcp-command","env":{"TOKEN":"abc"},"roles":["full-main-agent","compact-main-agent","general-sub-agent","hub-main-agent"]},"seq":21}}
 ← {"id":12,"result":{"name":"broken","command":"ollupi-no-such-mcp-command","env":{"TOKEN":"abc"}}}
 ```
 
@@ -48,7 +50,8 @@ v0.12.1 的 MCP 服务器由宿主在配置里给出，所有用户共用，协�
 ```json
 → {"id":13,"method":"mcpServer/list","params":{}}
 ← {"id":13,"result":{"data":[{"name":"broken","command":"ollupi-no-such-mcp-command","env":{"TOKEN":"abc"},
-    "status":{"name":"broken","connected":false,"tools":0,"error":"workspace: executable \"ollupi-no-such-mcp-command\" is not on PATH"}}]}}
+    "roles":["full-main-agent","compact-main-agent","general-sub-agent","hub-main-agent"],
+    "status":{"name":"broken","connected":false,"tools":0,"error":"workspace: executable \"ollupi-no-such-mcp-command\" is not on PATH"}}],"seq":21}}
 ```
 
 几种被拒的配置：
@@ -66,19 +69,25 @@ v0.12.1 的 MCP 服务器由宿主在配置里给出，所有用户共用，协�
 
 ```json
 → {"id":80,"method":"mcpServer/delete","params":{"name":"broken"}}
-← {"method":"mcpServer/changed","params":{"name":"broken","server":null}}
+← {"method":"mcpServer/changed","params":{"name":"broken","server":null,"seq":22}}
 ← {"id":80,"result":{}}
 → {"id":81,"method":"mcpServer/delete","params":{"name":"broken"}}
 ← {"id":81,"error":{"code":-32004,"message":"store: MCP server broken: store: not found"}}
 ```
 
-`tool/list` 在这个宿主上返回 20 个工具，下面只留一个：
+`tool/list` 返回这个身份当前工具注册表，下面只留一个示例：
 
 ```json
 {"provider":"workspace","name":"read_file","description":"Read a text file, its lines numbered. …",
  "annotations":{"title":"Read file","readOnlyHint":true,"destructiveHint":false,"openWorldHint":false},
  "input_schema":{"additionalProperties":false,"properties":{"limit":{…},"offset":{…},"path":{…}},"required":["path"],"type":"object"}}
 ```
+
+## 部署模型目录
+
+`catalog/read` 和 `catalog/set` 只允许运营者连接调用，普通连接返回 `-32022`。`catalog/read` 返回 `{data: ModelProviderRow[], seq}`；每个提供方包含 `id`、`api`（`openai` / `anthropic` / `gemini`）、可选 `baseUrl`、`apiKey` 和 `models`。模型包含 `name`、可选并发 `calls`、`thinking`、`images` 和 `limits`（上下文与输出上限）。
+
+`catalog/set` 用 `data` **整份替换**目录。提供方 ID 不能含 `/` 且须唯一；每个提供方至少一个模型，同一提供方不能重名；API、密钥和 limits 必须合法。任何一项不合法时整次返回 `-32602`，旧目录保持不变。成功后运营者收到 `catalog/changed`，所有相关用户连接收到按自己设置计算的 `model/changed`；正在进行的模型请求继续使用原客户端，新轮次使用新目录。
 
 ## 方法
 
@@ -89,9 +98,10 @@ v0.12.1 的 MCP 服务器由宿主在配置里给出，所有用户共用，协�
 | 结果字段 | 类型 | 说明 |
 |---|---|---|
 | `data` | `Model[]` | 宿主配置的全部模型，按配置顺序 |
-| `default` | string | 第一个模型的 `connection` |
+| `default` | string | 当前身份为新会话选择的 `connection`；不可用时为目录第一项 |
+| `seq` | integer | 这份列表所对应的提交序号 |
 
-不会失败，不发通知。列表在进程运行期间不变：宿主改了模型要重启引擎，客户端重连后再读一次。
+目录为空时 `data` 是 `[]`、`default` 为空。目录或身份模型设置变化后发 `model/changed`，载荷与列表相同并带 `seq`；客户端按 `seq` 替换，不必重启或重连。
 
 客户端在 `turn/start` 的 `connection` 参数里选模型。引擎按这个顺序决定一轮用哪个模型：
 
@@ -99,7 +109,7 @@ v0.12.1 的 MCP 服务器由宿主在配置里给出，所有用户共用，协�
 |---|---|
 | 1 | `turn/start` 传了 `connection`，按原样比对，不去空白 |
 | 2 | 没传时，这个会话最后一轮用的连接 |
-| 3 | 新会话，用第一个模型的连接 |
+| 3 | 新会话，用 `model/list.default`（身份设置仍有效时是设置值，否则目录第一项） |
 
 定时任务发出的一轮没有 `connection`，按 2、3 选。选出的连接不在列表里时返回 `-32602`：
 
@@ -161,27 +171,40 @@ invalid message: connection "nope" is unavailable; restore it in Settings or sel
 
 结果是 `{}`，同时发 `server` 为 `null` 的 `mcpServer/changed`。服务器不存在时返回 `-32004`。指向这个服务器的权限规则不会跟着删掉，见[权限的边界](/zh/integrate/protocol/permissions#错误与边界)。
 
-## 通知：mcpServer/changed
+## 技能
+
+| 方法 | 参数 | 结果 |
+|---|---|---|
+| `skill/list` | 无 | `{data: SkillRow[], seq}`，行含名称、说明、版本、角色、文件摘要和 digest |
+| `skill/read` | `name` | 完整 `instructions` 和文本 `files` |
+| `skill/set` | 名称、说明、版本、指令、角色、文件 | `{skill}`；同名整份替换 |
+| `skill/delete` | `name` | `{}` |
+| `skill/parse` | `folder`、base64 文件列表 | 解析 `SKILL.md` 得到可交给 `skill/set` 的字段，并列出跳过的文件；不落库 |
+
+技能名是 1–64 个小写字母、数字和连字符；说明必填且最多 1024 字符，指令必填、最多 20000 字符和 500 行；至少一个当前 `AgentRole`；最多 200 个 UTF-8 文本文件，总大小（含指令）不超过 2 MiB。`skill/changed` 在保存或删除后发送 `{name, skill, seq}`，删除时 `skill` 为 `null`。
+
+## 通知
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `name` | string | 服务器名 |
-| `server` | `MCPServerConfig` \| null | 写之后的配置；`null` 表示已删除 |
+| `server` | `MCPServer` \| null | 写之后的配置和 `roles`，不含运行状态；`null` 表示已删除 |
+| `seq` | integer | 这次提交的序号，和 `mcpServer/list.seq` 对齐 |
 
-`mcpServer/set` 和 `mcpServer/delete` 成功后发，在事务提交之后、回复之前，发给这个用户的每一条连接。它不带状态：服务器连上、断开都没有通知，客户端要重新调 `mcpServer/list` 看。模型列表和工具列表变化时也不推送。
+`mcpServer/set` 和 `mcpServer/delete` 成功后发，在事务提交之后、回复之前，发给这个用户的每一条连接。它不带运行状态：服务器连上、断开都没有通知，客户端要重新调 `mcpServer/list` 看。目录、可选模型和技能分别走 `catalog/changed`、`model/changed`、`skill/changed`；设备上线/离线会改变工具表，但没有 `tool/changed`，需要重新调用 `tool/list`。
 
 工具调用的过程走 `item/changed` 通知，见[一轮与条目](/zh/integrate/protocol/turns)。
 
 ## 内置工具的参数和输出
 
-契约的 `builtinTools` 段给 21 个内置工具的参数（`arguments`，对应条目里 `arguments` 文本解析之后的对象）和输出（`output`，对应条目的 `result.output`）。只收界面要专门显示、用户要参与的工具：计划、八种子 agent、提问、命令、五个文件工具，以及中枢的五个会话工具。
+契约的 `builtinTools` 段给 16 个内置工具的参数（`arguments`，对应条目里 `arguments` 文本解析之后的对象）和输出（`output`，对应条目的 `result.output`）：计划、三种子 agent、提问、命令、五个文件工具，以及中枢的五个会话工具。
 
 其余工具调用，包括定时任务、`memory_search`、技能、`read_tool_output`、`web_fetch`、`claude`、中枢的三个待办工具、MCP 和宿主自己的工具，不进契约：客户端把它们当通用调用，显示参数和输出的原始 JSON，不要依赖它们的结构。这些输出是写给模型的，引擎可以随时为模型调整。
 
 | 工具 | 提供方 | 参数 | 输出 |
 |---|---|---|---|
 | `update_plan` | `plan` | [`Plan`](#plan-和-planstep) | 不进契约，实际是字符串 `Plan updated` |
-| `general-sub-agent`、`browser-sub-agent`、`design-sub-agent`、`codebase-sub-agent`、`frontend-sub-agent`、`backend-sub-agent`、`writing-sub-agent`、`research-sub-agent` | `subagents` | [`SubagentCall`](#subagentcall) | [`SubagentLaunched`](#subagentlaunched) |
+| `general-sub-agent`、`explore-sub-agent`、`verify-sub-agent` | `subagents` | [`SubagentCall`](#subagentcall) | [`SubagentLaunched`](#subagentlaunched) |
 | `request_user_input` | `user_input` | `UserInputRequest` | `UserInputAnswers`，见[审批与提问](/zh/integrate/protocol/approvals) |
 | `run_command` | `workspace` | 不进契约，审批时看 `preparedExecution` | [`CommandOutput`](#commandoutput) |
 | `edit_file`、`write_file` | `workspace` | 不进契约，审批时看 `preparedExecution` | [`FileOutput`](#fileoutput) |
@@ -221,7 +244,7 @@ v0.12.1 只有一个子 agent 工具 `Agent`，输出不进契约。`8c1414f` �
 | `description` | string | 1 到 80 字符，显示给用户，也是子 agent 会话的标题 |
 | `prompt` | string | 1 到 20000 字符，交给子 agent 的完整任务 |
 
-八个工具的参数和输出相同，区别在子 agent 的角色能用哪些提供方的工具：通用子 agent 能用父会话能用的工具，`subagents`、`cron`、`hub` 三个提供方除外；浏览器、设计、前端子 agent 只用 `workspace`、`browser`、`context`、`skills`、`plan`；代码库、后端、写作子 agent 只用 `workspace`、`context`、`skills`、`plan`；研究子 agent 用 `workspace`、`web`、`browser`、`context`、`skills`、`plan`。
+三个工具的参数和输出相同。通用子 agent 能使用父会话保留的工具，但没有 `subagents`、`cron`、`hub`；探索子 agent 只读，可用工作区、Web、浏览器、长输出、技能和计划；验收子 agent 同样只读，但没有 Web。它们的角色名分别是 `general-sub-agent`、`explore-sub-agent`、`verify-sub-agent`。
 
 ### SubagentLaunched
 
@@ -342,6 +365,7 @@ v0.12.1 只有一个子 agent 工具 `Agent`，输出不进契约。`8c1414f` �
 | `description` | string | 给模型看的描述 |
 | `annotations` | `Annotations` | 见下表 |
 | `input_schema` | object | 参数的 JSON Schema。注意是 snake_case，这是模型那一侧的命名 |
+| `roles` | `AgentRole[]` | 角色自身的工具层保留了这个工具的角色；工作区和会话权限仍可再去掉 |
 
 ### Annotations
 
@@ -359,11 +383,11 @@ MCP 工具只带服务器给的 `title`、`destructiveHint`、`idempotentHint`�
 
 ### MCPServerConfig
 
-`mcpServer/set` 的参数和结果，`mcpServer/changed` 的 `server`。字段见 [mcpServer/set](#mcpserver-set) 的参数表。
+`mcpServer/set` 的参数和同步结果。字段见 [mcpServer/set](#mcpserver-set) 的参数表。
 
 ### MCPServer
 
-`mcpServer/list` 的每一项：`MCPServerConfig` 的全部字段，加一个 `status?`。
+`mcpServer/list` 的每一项，以及 `mcpServer/changed.server` 的非空形式：`MCPServerConfig` 的全部字段，加 `status?` 和 `roles`。`roles` 是能使用这台服务器工具的 agent 角色；变更通知不带运行时 `status`。
 
 ### MCPServerStatus
 
@@ -385,17 +409,18 @@ MCP 工具只带服务器给的 `title`、`destructiveHint`、`idempotentHint`�
 |---|---|---|
 | `plan` | `update_plan` | 引擎总装 |
 | `user_input` | `request_user_input` | 引擎总装 |
-| `subagents` | `general-sub-agent`、`browser-sub-agent`、`design-sub-agent`、`codebase-sub-agent`、`frontend-sub-agent`、`backend-sub-agent`、`writing-sub-agent`、`research-sub-agent` | 引擎总装 |
+| `subagents` | `general-sub-agent`、`explore-sub-agent`、`verify-sub-agent` | 引擎总装 |
 | `context` | `read_tool_output` | 引擎总装 |
 | `deferred_tools` | `load_tools` | 引擎总装 |
 | `memory` | `memory_search` | 引擎总装 |
 | `cron` | `create_scheduled_job`、`pause_scheduled_job`、`delete_scheduled_job`、`list_scheduled_jobs` | 引擎总装 |
 | `tool_registry` | `list_tool_providers`、`list_tools_for_provider` | 引擎总装 |
-| `skills` | `list_skills`、`activate_skill`、`read_skill_resource`、`get_skills_root_dir` | 宿主配了 `SkillsDir` 时 |
+| `skills` | `list_skills`、`activate_skill`、`read_skill_resource` | 引擎总装；内容来自当前身份存在数据库里的技能 |
 | `workspace` | `run_command`、`claude`、`read_file`、`glob`、`grep`、`edit_file`、`write_file`，在会话的执行环境里运行 | 引擎总装 |
 | `web` | `web_fetch`，经会话所在环境的 Box 出网 | 引擎总装 |
 | `hub` | `list_workspaces`、`start_conversation`、`send_message`、`list_conversations`、`read_conversation`、`add_todo`、`update_todo`、`list_todos` | 宿主开了 `host.Config.Hub` 时 |
-| 宿主自己的 id | 宿主加的提供方，比如桌面端的 `browser` | 宿主 |
+| 宿主自己的 id | 宿主通过 `host.Config.Tools` 加的提供方 | 宿主 |
+| 设备声明的 id | 例如桌面端连接声明的浏览器工具 | 在线设备，见[设备与客户端工具](/zh/integrate/protocol/devices) |
 | MCP 服务器名 | 这个服务器的工具 | 用户 |
 
 客户端要按 `tool/list` 实际返回的来，不同宿主装的不一样。
@@ -410,14 +435,15 @@ MCP 工具只带服务器给的 `title`、`destructiveHint`、`idempotentHint`�
 
 | 错误码 | 本模块里的触发条件 |
 |---|---|
-| `-32602` | `turn/start` 选的连接不存在；选的模型不收图片而消息或会话里有图片；消息太长；MCP 服务器配置不合法 |
-| `-32004` | `mcpServer/delete` 的服务器不存在 |
-| `-32000` | 取这个用户的注册表失败（`tool/list`、`mcpServer/set`）、读库失败（`mcpServer/list`） |
+| `-32602` | 模型目录、技能或 MCP 服务器配置不合法；`turn/start` 选的连接不存在、模型不收图片、消息太长 |
+| `-32004` | 读取/删除的技能或 MCP 服务器不存在 |
+| `-32022` | 普通连接调用 `catalog/read` 或 `catalog/set` |
+| `-32000` | 模型客户端无法建立；取工具注册表失败；数据库或沙箱暂时不可用 |
 
 边界：
 
-- **状态不推送。** 引擎没有"MCP 服务器连上了""断开了"的通知，也没有"模型列表变了"的通知。客户端只能重新调 `mcpServer/list` 看。
-- **列表共用，客户端按用户。** 模型列表所有用户相同，即使宿主配了 `ClientFor` 让每个用户用自己的密钥；工具列表和 MCP 服务器按用户。
+- **MCP 连接状态不推送。** 配置、目录、模型列表和技能都有通知，但 MCP 服务器“连上/断开”没有；客户端要重新调 `mcpServer/list` 看。
+- **目录属于部署，选择属于身份。** 完整目录和密钥只有运营者可见；`model/list.default`、技能、工具和 MCP 服务器按身份。宿主仍可用 `ClientFor` 把某个身份的请求路由到自己的账户，但这不改变协议里的目录和连接名。
 - **秘密明文往返。** MCP 服务器的 `env` 和 `headers` 存在库里，`mcpServer/list`、`mcpServer/set` 的回复和 `mcpServer/changed` 都带原值。
 - **改一个服务器，全部重连。** 增删改任何一个服务器都会关掉这个用户的全部 MCP 连接，下一次需要工具时重新连；正在进行的 MCP 调用随连接一起中断。
 - **工具输出不稳定。** `builtinTools` 以外的输出随时可能为模型调整，客户端只当 JSON 显示。
@@ -426,11 +452,12 @@ MCP 工具只带服务器给的 `title`、`destructiveHint`、`idempotentHint`�
 
 | 路径 | 职责 |
 |---|---|
-| `gateway/owned.go` | `modelList`、`toolList`、`mcpServerList`、`mcpServerSet`、`mcpServerDelete` |
-| `gateway/server.go` | 把变更流里的事件转成 `mcpServer/changed` |
-| `gateway/protocol.go`、`gateway/wire.go` | `ModelListResult`、`ToolDescriptor`、`MCPServer`、`MCPServerStatus`、`MCPServerConfig` |
+| `gateway/owned.go` | 模型目录、模型列表、技能、工具和 MCP 方法 |
+| `gateway/server.go` | 把变更流转成目录、模型、技能和 MCP 通知 |
+| `gateway/protocol.go`、`gateway/wire.go` | 协议类型与行类型 |
 | `gateway/schema_test.go` | `builtinTools`、`providers` 两段契约，内置工具名不含 `__` 的检查 |
-| `app/app.go` | `Models`、`Tools`、`pickModel` |
+| `app/catalog.go`、`app/skills.go`、`app/app.go` | 目录整份替换、技能校验、`Models`、`Tools`、`pickModel` |
+| `host/models.go` | 监听目录变化、为每个模型建立/复用客户端，保持在途请求 |
 | `app/turns.go` | `fits`：图片和消息长度的检查 |
 | `app/owned.go` | `MCPServers`、`SetMCPServer`、`DeleteMCPServer` |
 | `account/account.go` | `MCPServer`、`MCPStatus`、`MCPServer.Check`：服务器名和传输方式的规则 |

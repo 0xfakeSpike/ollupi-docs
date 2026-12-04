@@ -48,7 +48,7 @@ Ollupi 有三条互不相干的搜索路径：查自己的会话、消息、定�
 | 定时任务 | `cron_jobs.name \|\| ' ' \|\| cron_jobs.prompt` | 任务所属会话属于调用者（暂停的任务、归档会话的任务也在） | `created_at DESC, id` | `limit` |
 | 记忆 | `memories.topic` 与 `memories.text`，在 Go 里打分 | `status` 是 `active` | 分数降序，同分按 `updated_at DESC, id` | `limit` |
 
-`workspaceId` 非空时前三类都再加一条 `<列> = ?`：会话看 `threads.workspace_id`，消息和任务看所属会话的；不属于任何工作区（general）的会话、消息、任务在这个过滤下不出现。记忆查全局记忆加这个工作区的记忆，不查 general 记忆，和这个工作区的会话实际载入的一致；不带 `workspaceId` 时查用户的全部记忆。
+`workspaceId` 非空时前三类都再加一条 `<列> = ?`：会话看 `threads.workspace_id`，消息和任务看所属会话的。当前会话总有工作区；省略项目创建的会话归入所选环境的 scratch 工作区。记忆查全局记忆加这个工作区的记忆，和这个工作区的会话实际载入的一致；不带 `workspaceId` 时查用户的全部工作区数据和全部记忆。
 
 ::: info 演进
 `b9b330f` 重写搜索时，带 `workspaceId` 的记忆只查这个工作区，漏掉了用户在哪里都看得到的全局记忆。`8328c82` 让它同时查全局和这个工作区。
@@ -143,7 +143,7 @@ trigram 索引查不了短于 3 个字符的词，所以短词只靠第一个条
 
 `search` 的 `memories` 由 `memory.Search` 填；模型另有一个 `memory_search` 工具，上限 20 条，`query` 至少 2 个字符，查全局和本会话范围。两者共用 `searchTerms`：连续汉字切成相邻两字的重叠组合（`等待中的` → `等待`、`待中`、`中的`），其他字符按字母、数字、`_`、`-` 组词，至少 2 个字符，去重，最多 512 个。打分与排序见[记忆](/zh/engine/memory#搜索)。
 
-两者都带上全局记忆，差别在另一半：`memory_search` 查本会话所在的范围（它的工作区，或 general）；`search` 带 `workspaceId` 时查那个工作区，不带时查用户的全部范围。
+两者都带上全局记忆，差别在另一半：`memory_search` 查本会话的工作区（包括 scratch）；`search` 带 `workspaceId` 时查那个工作区，不带时查用户的全部工作区范围。
 
 ## 桌面端
 

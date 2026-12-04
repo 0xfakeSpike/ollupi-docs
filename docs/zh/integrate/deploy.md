@@ -20,6 +20,97 @@
 - **只有持有者监听端口。** 备用进程在 `Member.Run` 里等租约，不监听，所以负载均衡器的健康检查（`GET /healthz`）只会在持有者那里得到 200。
 - **登录在 Ollupi 之外完成。** 路由层和分片网关用同一个 `authenticate` 认出用户。
 
+## 先配置执行沙箱
+
+Ollupi 存会话、调度工作，但命令和文件工具必须经 `sandbox.Provider` 在
+外部执行环境里运行。独立 `ollupi serve` 至少要找到一个提供者才能启动：
+
+| 提供者 ID | 配置来源 | 隔离边界 |
+| --- | --- | --- |
+| `cloudflare` | `<home>/data/deployment.sqlite` 中保存的 `cloudflare` 行 | 每个 Ollupi 环境一个远端沙箱 |
+| `mac` | 保存的 `mac` 行，或显式传入 Mac runner URL 与 token | 独立的 `ollupi-sandbox-macos` 进程 |
+
+只有一个提供者时自动选择；两者同时存在时必须传
+`--default-sandbox cloudflare` 或 `--default-sandbox mac`，否则启动失败，
+不会悄悄把新身份分到错误的执行服务。
+
+`sandbox_endpoints` 表保存驱动、URL、token 和可选根目录。token 在库里是
+明文；数据目录应保持 `0700`，`deployment.sqlite` 必须是权限 `0600` 的
+普通文件。这份库还保存部署共用的模型目录与 API key，所以它属于部署
+备份，不是可以公开的配置文件。
+
+### Cloudflare bridge
+
+独立 `ollupi serve` 只从保存的 `cloudflare` 行加载 bridge。可先在 Desktop
+的「设置 → 环境 → Sandbox 服务」保存 URL、Bearer token 和可选基目录，
+再把生成的 `data/deployment.sqlite` 放进服务器的 Ollupi home，并保留私有
+权限。默认沙箱根是 `/workspace`；保存的 `root_path` 或
+`--cloudflare-root` 只能选择 `/workspace` 下的目录。
+
+独立命令不再读取旧的 `SANDBOX_API_URL`、`SANDBOX_API_KEY`。嵌入 Ollupi
+的应用仍可从自己的配置源读取并直接构造 `cloudflare.Provider`，本页下面
+的分片示例就是这种情况。
+
+provider 为每个 Ollupi 环境创建一个 bridge sandbox，并把 ID 放进环境
+state。分片重启后凭 ID 接回；删除环境会删除远端 sandbox。命令和文件的
+隔离边界在 bridge sandbox，不在 Ollupi 进程。
+
+### 独立 Mac runner
+
+`ollupi-sandbox-macos` 应由 macOS 上专用的非 root 账号运行。token 必须是
+64 位小写十六进制（`openssl rand -hex 32`）。runner 与 Ollupi 不在同一
+台机器时，runner 自身必须服务 HTTPS：证书 SAN 匹配 endpoint 主机名，
+Ollupi 宿主或容器信任签发 CA。引擎只允许回环地址使用明文 HTTP，也不
+跟随重定向。
+
+首次启动可传：
+
+```sh
+OLLUPI_MAC_SANDBOX_URL=https://mac-mini.lan:59191
+OLLUPI_MAC_SANDBOX_TOKEN=<64位小写十六进制>
+OLLUPI_MAC_SANDBOX_MODE=workspace
+```
+
+`workspace` 模式要求 runner JSON 中有 `"manageWorkspaces": true`，支持
+每身份环境、文件、命令和 GitHub 检出。不写
+`OLLUPI_MAC_SANDBOX_MODE` 时注册的是能力较窄的预配置作业 driver。
+
+显式 URL 对本次启动生效，默认也会写入 `mac` 行；以后可把全部 Mac
+变量都省略，整行读取保存值。只给 token 或 mode 不会局部覆盖保存值。
+只有不想改保存行时才设 `OLLUPI_MAC_SANDBOX_EPHEMERAL=1`；Desktop 用它
+传自己管理的回环 runner。
+
+### Linux 容器镜像
+
+带 tag 的发布会生成 `ghcr.io/0xfakespike/ollupi:<版本>` 的 Linux
+`amd64`、`arm64` 镜像及对应的离线 `.docker.tar.gz`。镜像以 UID/GID
+`10001:10001` 运行，`OLLUPI_HOME` 是 `/var/lib/ollupi`，只包含引擎；
+Agent 的命令与文件仍在保存的 Cloudflare sandbox 或外部 Mac runner 中
+执行。
+
+先建只允许自己读取的 `ollupi.env`，写入彼此不同的
+`OLLUPI_GATEWAY_TOKEN`、`OLLUPI_OPERATOR_TOKEN`，再运行已经拉取或
+`docker load` 的镜像：
+
+```sh
+docker volume create ollupi-data
+docker run -d --name ollupi --restart unless-stopped \
+  --publish 127.0.0.1:7777:7777 \
+  --volume ollupi-data:/var/lib/ollupi \
+  --env-file ./ollupi.env \
+  --pull never ghcr.io/0xfakespike/ollupi:<版本>
+```
+
+数据卷里要么已有可用的 Cloudflare 行，要么 `ollupi.env` 首次启动时要
+提供可达的 Mac runner。换成绑定目录时，让 `10001:10001` 可读写，同时
+保持数据库私有权限。Mac runner 使用私有 CA 时，要把 CA 放进容器可用的
+Go 信任库；不支持关闭 TLS 校验。
+
+对外访问应把容器端口留在回环地址，经 HTTPS/WebSocket 反向代理或 SSH
+隧道进入。网关自己直接监听非回环地址时，另行配置允许的 Host、Origin
+和网关 TLS。网关 TLS 与 Mac runner TLS 是两条独立边界，前者不会保护
+后者。
+
 ## 最小的多进程部署
 
 下面是一个二进制和三种角色。`-role router` 启动路由器，`-role callout` 启动负载均衡器回调，`-role shard` 启动分片。同一个分片启动两次时，一个持有租约，另一个等待接管。
@@ -279,7 +370,14 @@ v0.12.1 时几个进程同时第一次打开同一个新目录库，有的会失
 
 ## 还没有的
 
-路线图第 5 项"可以跑起来的多用户部署"还没做：一条命令起一个网关、一个路由、两个分片，加一个具体的 `sandbox.Machine` 实现。在那之前，上面的示例只验证了单机上的路由和接管，没有验证多机部署、负载下的接管和多分片的容量。`bench` 的 `conns`（连接与重连风暴，含经路由器）和 `users`（一个分片上的多用户）测的都是单分片，多分片的扩展还没有测，见[性能基准](/zh/benchmarks/)和[接下来要测的](/zh/benchmarks/plan)。
+仓库已经有 Linux 容器镜像、Mac runner、Cloudflare provider，以及分片、
+租约、路由和目录库组件；但还没有发布一套开箱即用的多主机
+Compose/Kubernetes 拓扑，自动把一个网关、一个路由、多个分片和备用
+进程连起来。上面的例子只在单机验证过路由和接管，没有验证多机部署、
+负载下接管和多分片容量。`bench` 的 `conns`（连接与重连风暴，含经
+路由器）和 `users`（一个分片上的多用户）测的也都是单分片；真正部署的
+provider 配置、共享存储、CA 信任和容量仍要在目标拓扑中验证，见
+[性能基准](/zh/benchmarks/)和[接下来要测的](/zh/benchmarks/plan)。
 
 ## 代码位置
 
@@ -291,5 +389,8 @@ v0.12.1 时几个进程同时第一次打开同一个新目录库，有的会失
 | `router/extproc/extproc.go` | 负载均衡器的 callout，`x-ollupi-shard` |
 | `store/sqlite/sqlite.go` | `Fence`、每次写入检查 epoch |
 | `gateway/server.go`、`gateway/serve.go` | `Admit`、`/healthz`、关闭时的 1001 |
+| `sandbox/endpoints/`、`cmd/ollupi/sandboxes.go` | `deployment.sqlite`、Mac/Cloudflare endpoint 与默认提供者选择 |
+| `sandbox/macrunner/`、`sandbox/cloudflare/` | 两个外部执行提供者客户端；Mac runner 服务本身在独立仓库 |
+| `Dockerfile`、`.github/workflows/release.yml` | 非 root Linux 镜像、双架构发布与启动烟测 |
 | `bench/crash.go` | 带 `-lease` 的崩溃与接管实验，`shard.Member` 的一个用法 |
 | `bench/conns.go` | 经路由器的连接实验，`router.NewLocator` 和 `router.NewRouter` 的一个用法 |

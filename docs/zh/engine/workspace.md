@@ -1,6 +1,6 @@
 # 工作区
 
-工作区（workspace）是用户某个执行环境（environment）里的一个项目文件夹，会话挂在它上面；`workspace` 提供者的工具在这里跑命令、读写文件，在哪个目录运行、能写到哪里、过哪一层权限都由会话所在的工作区决定。它还带着自己的说明、provider 取舍和类型（`project` 或 `hub`）。见[持久化](/zh/engine/persistence#表和关系)、[网关协议](/zh/integrate/protocol/workspaces)、[沙箱](/zh/engine/sandbox)。
+工作区（workspace）是项目身份，不再等同于某个环境里的固定目录。GitHub 项目工作区保存 repository URL；每条会话选择执行环境，并在该环境下使用自己的 managed checkout。`workspace` provider 的命令和文件工具在这个 checkout 中运行。scratch、hub 与尚未迁移的本地导入仍带固定环境。工作区还保存说明、provider 取舍和类型（`project`、`scratch` 或 `hub`）。见[持久化](/zh/engine/persistence#表和关系)、[网关协议](/zh/integrate/protocol/workspaces)、[沙箱](/zh/engine/sandbox)。
 
 ## 为什么这样设计
 
@@ -11,13 +11,13 @@
 - **权限多一层，按项目区分。** 一个项目里批准的"总是允许"不影响别的项目，见[权限分层](/zh/engine/permissions#权限分层)。
 - **改动先冻结再审批。** 程序、目录、diff 和哈希在判定之前算好，批准的就是这一份。
 
-工作区只收窄命令目录和写入范围，不限制读取。
+工作区会收窄命令目录和写入范围；只读工具仍可接收绝对路径，但最终是否可读由当前环境 provider 的 `Box.CheckRead` 决定。
 
 ## 机制
 
 ### 一个工作区是什么
 
-`account.Workspace` 保存 ID、名称、GitHub 地址、种类、说明、提供方开关、权限和归档时间。导入本地已有目录时还保存原目录和对应的环境。通过仓库地址新建的项目可以没有固定目录。
+`account.Workspace` 保存 ID、名称、GitHub 地址、种类、说明、provider 开关、权限和归档时间。导入本地已有目录时暂存原目录和对应环境；第一次在该环境准备 repository 后会把它复制到 managed checkout，并清空工作区的 `Root`。通过仓库地址新建的项目从一开始就没有固定目录。
 
 新会话为项目选择一个执行环境。没有指定项目时，会话使用所选环境自带的临时工作区。没有指定环境时优先使用导入目录所在环境，其次使用用户的第一个环境。会话和子 agent 保留创建时的环境。
 
@@ -44,17 +44,19 @@ hub 里的会话以 `hub-main-agent` 运行：`app.queue`（`app/turns.go`）在
 
 ### 添加
 
-`workspace/add` 保存 GitHub 仓库地址。传入 `path` 时，Ollupi 通过对应环境的 `Box.Directory` 校验已有目录。也可以用 `workspace/linkRepository` 给旧项目补上仓库链接。
+`workspace/add` 保存规范化的 GitHub 仓库地址。传入 `path` 时，Ollupi 通过对应环境的 `Box.Directory` 校验已有目录；也可用 `workspace/linkRepository` 给旧项目补上仓库链接。
 
-环境首次使用项目时，Ollupi 通过该环境的沙箱，在根目录下的 `repositories/<owner>/<repo>` 检出仓库。已有匹配仓库的检出时复用。导入的目录在原环境继续使用。私有仓库的 GitHub 凭据需要在执行检出的 runner 或 Cloudflare 沙箱中可用。
+环境首次使用项目时，Ollupi 通过该环境的 `sandbox.Box`，在第一个 root 下的 `repositories/<owner>/<repo>` 检出仓库。已有目录必须包含 `.git` 且 `remote.origin.url` 指向同一 GitHub repository，才会复用；否则拒绝覆盖。
+
+旧目录导入只在它所属环境首次准备时迁移：要求是独立、自包含的 Git checkout，没有 alternates；Ollupi 用 `cp -pPR` 复制完整工作树、暂存区、未跟踪与忽略文件到临时目录，校验后原子发布为 managed checkout，再清空数据库里的旧 `Root`。原目录始终保留，不移动也不删除。其他环境不会复制这个导入，而是自行 clone。私有仓库凭据必须在实际执行 clone 的 provider/runner 中可用。
 
 ### 一轮里的工作区
 
-`run` 读出会话的工作区（`run.load`），用在：`tool.Caller` 的 `Workspace`、`Root` 和执行环境 `Environment`；系统提示词的 `# WORKSPACE INSTRUCTIONS`，以及能用工作区工具时的 `# ENVIRONMENT`（命令在哪个环境、环境文件夹、沙箱的限制、能否申请全权）和 `# PROJECT`（写明项目路径），见[系统提示词](/zh/engine/context#系统提示词)；权限分层的两层。
+`run` 读出会话的工作区后，先调用 `App.PrepareWorkspace`。repository project 在会话的 `threads.environment_id` 中解析或创建 checkout，返回这一步实际使用的 `Root`；其他工作区使用保存的目录。随后 `tool.Caller`、系统提示词和权限层都使用这个准备后的工作区。
 
 ### 工具怎样用工作区
 
-每次调用先由 `dirs.go` 算出 Box 和根目录：经 `Options.Boxes(ctx, caller.User, caller.Environment)` 取会话所在环境的 Box，失败时报 `workspace: the environment of the conversation: ...`。临时工作区的根目录来自 `Box.Roots()`；否则用 `Box.Directory(Root)` 解析，不等于 `Root` 就报错，让用户重新添加，再过 `Box.Check(Root)`。
+每次调用经 `Options.Boxes(ctx, caller.User, caller.Environment)` 取会话所在环境的 Box。scratch 根目录来自 `Box.Roots()`；项目用已经准备好的 `Root`，再由 `Box.Directory`、`Canonical` 与各项 Check 验证。路径、网络、可升级执行和输出限制都是 provider 的 `Box` 契约。
 
 | | 项目工作区 | 环境自带的临时工作区 |
 | --- | --- | --- |
@@ -62,7 +64,7 @@ hub 里的会话以 `hub-main-agent` 运行：`app.queue`（`app/turns.go`）在
 | 工具显示的路径 | 根目录之内相对工作区根，之外绝对 | 绝对路径 |
 | 命令能在哪运行、文件能写哪里 | 工作区根目录之内，再受沙箱规则限制 | `Box.Roots()` 之内，再受沙箱规则限制 |
 
-`Box.Roots()` 是环境自己的文件夹，本机提供者是 `Dir/<用户>/<环境 ID>`（见[提供者与执行环境](/zh/engine/sandbox#提供者与执行环境)），所以进工作区后命令目录从环境文件夹换成这个项目。Seatbelt 模式下 `Box.Check` 拒绝 `/`、主目录、`~/Library` 及包含它们的目录，`full-access` 和云沙箱里总是通过，见[沙箱](/zh/engine/sandbox#三种模式)。
+`Box.Roots()` 是 provider 交给环境的根。引擎不假设它在宿主文件系统上的布局，也不实现 Seatbelt/full-access 模式；本机 Mac runner、Cloudflare 或其他 provider 各自决定 `Directory`、`CheckRead`、`CheckWrite`、`Run` 与 `CanEscalate` 的语义。
 
 ### 权限
 
@@ -93,7 +95,7 @@ hub 里的会话以 `hub-main-agent` 运行：`app.queue`（`app/turns.go`）在
 | `max_command_timeout_sec` | `max(600, command_timeout_sec)` | 模型能要的最长超时，也是 `claude` 的默认值 |
 | `command_blacklist` | 空 | 命中就在 `Prepare` 阶段拒绝，见[命令解析](/zh/engine/permissions#命令解析) |
 
-命令在哪里跑、受什么限制（模式、网络、禁读路径、输出上限等）是环境的沙箱的事，由提供者的配置决定，本机见 [`sandbox.Config`](/zh/engine/sandbox#三种模式)。`AGENTS.md`、`CLAUDE.md`、`.mcp.json` 这类 agent 的文件在沙箱的默认保护名里，见[保护名](/zh/engine/sandbox#保护名)。
+命令在哪里跑、受什么限制（网络、禁读路径、输出上限等）是环境 provider 的事。核心只依赖 `pkg/sandbox/contract.go`，不再有 `sandbox.Config` 或内置本机 provider。
 
 工具的描述对所有会话是同一份：`run_command` 说它在会话的环境里运行，`work_dir` 默认是项目根目录、不在项目里时是环境文件夹，具体是哪个环境、什么限制、能否申请全权，让模型看系统提示词的 `# ENVIRONMENT`（`workspace.Describe`）。
 
@@ -103,9 +105,9 @@ hub 里的会话以 `hub-main-agent` 运行：`app.queue`（`app/turns.go`）在
 
 ### 命令
 
-参数：`program`（argv0）、`args`、`work_dir`（在根目录之内）、`timeout_sec`（1 到 `max_command_timeout_sec`，不填用 `command_timeout_sec`）、`env`、`sandbox_permissions`（`use_default` 或 `require_escalated`，总在 schema 里，环境的沙箱给不了全权时调用被拒）、`justification`（要全权时必填）。
+参数：`program`（argv0）、`args`、`work_dir`（在根目录之内）、`timeout_sec`（1 到 `max_command_timeout_sec`，不填用 `command_timeout_sec`）、`env`、`sandbox_permissions`（`use_default` 或 `require_escalated`）、`justification`（要全权时必填）。provider 的 Box 不支持升级执行时，`require_escalated` 被拒绝。
 
-`Content` 给出 `Text`（整行）、`Match`（`程序名 参数...`）和 `Parts`（拆开的子命令）；`sh -c` 这类脚本按简单命令拆开，有展开或复合语句时标 `Opaque`，见[命令解析](/zh/engine/permissions#命令解析)。`Prepare` 解析 `work_dir`、比对 `command_blacklist`、检查全权调用、解析可执行文件的真实路径，再写冻结内容；执行时路径变了报 `approved executable now resolves to a different path`，全权的命令经 `Box.Run` 在沙箱之外运行。结果是 `CommandOutput`，退出码非 0 不算失败，输出超过沙箱的 `MaxOutputBytes`（默认 1 MiB）保留头尾。
+`Content` 给出 `Text`、`Match` 和拆开的 `Parts`；`Prepare` 解析 `work_dir`、黑名单、升级请求与可执行文件，再写冻结内容。执行时路径变了就拒绝。结果是 `CommandOutput`，退出码非 0 不算工具失败；provider 若截断输出，会在结果中标记，核心不再声明统一的 `MaxOutputBytes` 默认值。
 
 ### 读文件和搜索
 
@@ -133,20 +135,21 @@ hub 里的会话以 `hub-main-agent` 运行：`app.queue`（`app/turns.go`）在
 
 ## 边界与已知问题
 
-- **添加时不查能不能作为命令目录。** Seatbelt 模式下把用户主目录加成工作区会成功，之后每次调用都失败。
-- **工作区不限制读取。** 读取工具和命令能读禁读名单以外的任何路径，见[沙箱](/zh/engine/sandbox#边界与已知问题)。
+- **添加时只验证导入目录，checkout 在首次使用才建立。** clone 凭据、已有目的目录冲突或 repository origin 不匹配都会让那条会话准备失败。
+- **项目根不是读取边界。** 读取工具可接收项目外的绝对路径，但每次都要通过当前 provider 的 `Box.CheckRead`；能读到哪里不是引擎统一保证的，见[沙箱](/zh/engine/sandbox#边界与已知问题)。
 - **说明只是提示词。** 写什么都不改变权限判定，模型不遵守时没有东西拦住它；上限 20000 字符。
 - **provider 取舍只能减，而且按 provider 算。** `enabled` 只在部署列进 opt-in 时起作用，`disabled` 一定生效；不能只留某个 provider 的一部分工具。
 - **归档的 hub 也占着位置。** 找"另一个 `kind = hub`"时不看归档时间，要换 hub 得先把旧的设回 project。
-- **工作区换不了环境。** 一个工作区固定属于添加它的环境，想在另一个环境里做同一个项目，要在那个环境里再添加一次，得到另一个工作区；有工作区（包括已归档的）的环境永远删不掉，见[网关协议](/zh/integrate/protocol/workspaces#environment-delete)。
+- **repository project 可跨环境，checkout 不共享。** 每条会话的环境创建自己的 managed checkout；scratch、hub 与尚未迁移的本地导入仍固定环境。删环境仍会被使用它的会话或固定工作区阻止。
 
 ## 代码位置
 
 | 仓库 | 路径 | 职责 |
 | --- | --- | --- |
 | ollupi | `account/account.go` | `Workspace`、`WorkspaceKinds`、`Providers`、`Instructions`、`Layers`、`ErrWorkspaceArchived` |
-| ollupi | `app/owned.go`、`app/threads.go`、`app/turns.go`、`app/settings.go` | 工作区的增删改、说明、provider、类型；会话的环境；`queue` 选角色；"总是允许"的落点 |
+| ollupi | `app/owned.go`、`app/threads.go`、`app/turns.go`、`app/settings.go` | 工作区、会话环境、角色与权限 |
+| ollupi | `app/places.go`、`app/checkouts.go` | managed checkout、clone/reuse、导入复制与 `PrepareWorkspace` |
 | ollupi | `run/run.go`、`run/model.go`、`run/tools.go`、`prompt/system.go` | 组装权限层、`launch` 继承；`# WORKSPACE INSTRUCTIONS`、`# ENVIRONMENT` 与 `# PROJECT` |
 | ollupi | `agent/agent.go`、`tool/builtin/hub/hub.go` | `HubMain` 角色、`HubProvider`；`hub` provider 的八个工具 |
 | ollupi | `tool/builtin/workspace/`、`gateway/owned.go`、`gateway/protocol.go` | 工具、冻结与核对；`workspace/*` 方法、参数类型、`secondHub` 与 `noHub` |
-| ollupi | `store/sqlite/migrations/0006_workspace_instructions_providers.sql`、`0007_workspace_kinds.sql`、`0023_environment_sandboxes.sql` | `instructions`、`providers`、`kind` 三列；`environment_id` 与唯一键 |
+| ollupi | `store/sqlite/migrations/0030_workspace_github_url.sql`、`0031_repository_workspaces.sql` | repository URL、可空环境与 `threads.environment_id` |

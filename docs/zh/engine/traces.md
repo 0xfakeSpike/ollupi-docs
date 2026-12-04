@@ -12,14 +12,14 @@
 代价：每一步都要写库；同一件事在 `entries` 里有一份记录，在 `turns`、`items`、`responses` 里还有一份投影；投影按 ID 原地更新，逐条的时间只留在 `entries` 里，协议读不到；轨迹没有独立于会话的保存期限，也没有稳定的导出格式。
 
 ::: info 演进
-`db4bdab` 引入 `log/slog`，只记 ID 和数字；`b1f7285` 加入 OpenTelemetry 链路追踪；`f87d65a` 删掉链路追踪，`bb13d13` 删掉全部 `slog` 日志，原来只写日志的错误改由事件告诉客户端。
+`db4bdab` 引入 `log/slog`，只记 ID 和数字；`b1f7285` 加入 OpenTelemetry 链路追踪；`f87d65a` 删掉链路追踪，`bb13d13` 曾删掉全部 `slog` 日志。当前版本又为目录热更新失败、上传清理失败等少数后台错误使用默认 `slog`，但轨迹仍以会话日志为事实。
 :::
 
 ## 记录了什么
 
 ### 日志记录
 
-一个会话的日志按 `seq` 排成一列记录（`conversation.Entry`），每条记录有所属轮次、条目（有的话）、时刻 `At` 和内容 `Body`。`Body` 有二十一种：
+一个会话的日志按 `seq` 排成一列记录（`conversation.Entry`），每条记录有所属轮次、条目（有的话）、时刻 `At` 和内容 `Body`。当前 `Body` 有二十三种：
 
 | 记录 | 记下什么 |
 |---|---|
@@ -32,6 +32,7 @@
 | `ApprovalAsked`、`Decided` | 要审批的原因、命中的规则、内容、建议的规则、是否全权（`Escalated`）；用户的决定和做决定的用户 |
 | `ToolStarted` | 调用开始执行 |
 | `InputAsked`、`Answered` | 工具向用户提的问题；回答或跳过 |
+| `ClientAsked`、`ClientDescribed` | 把工具的描述或执行阶段交给在线设备；客户端返回的权限描述 |
 | `ToolResult` | 输出和产物，或错误；是否被拒 |
 | `ChildLaunched`、`ChildReported` | 启动的子会话；子 agent 的任务和报告，或失败原因 |
 | `TaskLaunched`、`TaskReported` | 后台任务的 ID；结束时的输出或错误，`Launch` 指回原调用 |
@@ -56,7 +57,7 @@
 | `notice` | 运行时写给模型的通知，以 `[runtime]` 开头 |
 | `error` | 模型调用失败的原因 |
 
-状态有五种：`pending`、`inProgress`、`completed`、`failed`、`declined`。每条都有 `startedAt`，结束的有 `completedAt`，失败或被拒的有 `error`。
+条目状态有五种：`pending`、`inProgress`、`completed`、`failed`、`declined`。每条都有 `startedAt`，结束的有 `completedAt`，失败或被拒的有 `error`。会话状态另有 `waitingOnClient`：当前调用已经写下 `ClientAsked`，正在等设备用 `clientTool/describe` 或 `clientTool/result` 回答。
 
 计划和提问没有单独的类型：`update_plan` 和 `request_user_input` 都是 `toolCall`，计划在参数里，回答就是工具结果。子 agent 的启动也是 `toolCall`，`childThreadId` 指向子会话（见[执行模型](/zh/engine/execution#子-agent)）。
 
@@ -78,7 +79,7 @@
 
 一次调用产生的 `reasoning`、`agentMessage` 和若干 `toolCall` 共用一个 `responseId`，由引擎生成，不是服务商返回的 ID。这次调用记在 `ModelResponded` 里，折叠进 `responses` 表，也进所属轮次的列表。
 
-`usage` 是四个 token 数（`inputTokens`、`cachedInputTokens`、`cacheWriteInputTokens`、`outputTokens`）；`contextStats` 是这次请求的组成：`model`、`budgetTokens`、`compactAtTokens`、`systemTokens`、`messagesTokens`、`memoryTokens`、`toolsTokens`、`estimatedTokens`、`calibratedTokens`，以及 `globalMemory`、`localMemory` 各自的 token 数和记忆 ID。同一条记录还存服务商原生格式的回答（Anthropic、Gemini 原生接口），原样回放给同类服务商，思考的签名才有效，不发给客户端，见[模型接入](/zh/engine/models)；压缩的回答带标记，不算进这一轮的模型调用数。
+`usage` 是四个 token 数（`inputTokens`、`cachedInputTokens`、`cacheWriteInputTokens`、`outputTokens`）；`contextStats` 是这次请求的组成：模型显示名 `model`、部署目录连接 `connection`、`budgetTokens`、`compactAtTokens`、`systemTokens`、`messagesTokens`、`memoryTokens`、`toolsTokens`、`estimatedTokens`、`calibratedTokens`，以及 `globalMemory`、`localMemory` 各自的 token 数和记忆 ID。同一条记录还存服务商原生格式的回答（Anthropic、Gemini 原生接口），原样回放给同类服务商，思考的签名才有效，不发给客户端，见[模型接入](/zh/engine/models)；压缩的回答带标记，不算进这一轮的模型调用数。
 
 这些 token 数也进派生表 `usage`：`usage.Recorder` 订阅 feed，从 `modelResponded` 记录补出，一条回复一行，行 ID 是 `<thread>:<seq>`，`source` 取 `response` 或 `compaction`。写日志的路径不碰这张表，所以刚结束的一轮可能晚一点才出现在 `usage/query` 里；记录器用 `MissingUsage` 每批 256 条扫描缺失的行，线程出错后隔 30 秒再试。行从不删除。表结构与查询见[用量](/zh/integrate/protocol/usage)。
 
@@ -88,7 +89,7 @@
 
 ### 没有记录的
 
-- **流式增量。** 增量只作为 feed 事件推给客户端（`item/agentMessage/delta`、`item/reasoning/textDelta`），完整文本在回答结束时一次写下。调用出错时只追加 `ModelFailed`，已推出的文本不在库里；进程中退出时这次调用什么也没留下。调用进行中用户插话时，这一批回答整批不写（工具调用也不写），下一步带着新消息重新调模型。
+- **流式增量。** 正文和思考统一用 `item/delta` 通知，`type` 是 `agentMessage` 或 `reasoning`，`offset` 是这段增量在最终文本中的 UTF-16 码元位置（与 JavaScript `string.length` 一致）。完整文本在回答结束时一次写下。调用出错时只追加 `ModelFailed`，已推出的文本不在库里；进程中退出时这次调用什么也没留下。调用进行中用户插话时，这一批回答整批不写（工具调用也不写），下一步带着新消息重新调模型。
 - **发给模型的请求本身。** 系统提示词和工具列表每一步重新算，不落库，`contextStats` 只留 token 数；脱敏后的消息也不落库。库里的记录能重建对话内容，但不能逐字还原某一次请求。
 - **协议读得到的状态变迁。** `entries` 表只写不读，`store.Reader` 和协议都只读折叠后的投影，所以调用何时开始执行（`ToolStarted`）只能直接查表。
 - **槽位。** 会话什么时候拿到、放出槽位不写进日志，排队和运行的时间从轨迹里分不开。
@@ -103,7 +104,7 @@
 | 途径 | 读到什么 |
 |---|---|
 | `thread/read`、`thread/resume` | 会话行、一页条目、它们所属的轮次和没结束的轮次、`hasMore`、读取时的 `seq`。条目从新到旧取，按 `seq` 升序返回，`limit` 默认 100、最大 500，用 `beforeSeq` 往前翻；一页超过 4 MiB 时从旧的一端截断；不带原生回答。参数见[协议](/zh/integrate/protocol/threads) |
-| `turn/changed`、`item/changed` | 提交后变了的轮次和条目，带提交的 `seq`，加上流式增量。事件不缓存，断线期间的要重读 |
+| `turn/changed`、`item/changed`、`item/delta` | 提交后变了的轮次和条目带提交的 `seq`；`item/delta` 是不落库的临时流。事件不缓存，断线期间的要重读 |
 | feed 和 `store.Reader` | 宿主可以 `Feed.Subscribe` 一个用户的事件，或在 `store.Read` 里调 `View`、`Page`、`Thread` |
 | `read_tool_output` | 模型用的工具：按条目 ID 和字符偏移读回被截短的输出或子 agent 报告，只读本会话，见[工具系统](/zh/engine/tools#输出交给模型) |
 | `entries` 表 | 直接查 SQLite，才能看到每条记录和它的时刻 |
@@ -126,7 +127,7 @@
 - **轨迹随会话删除而删除。** 删除会话时，日志、投影、子会话、后台任务和定时任务随外键级联删除；链到这个会话或其子会话的待办不删，只解开关联，`handed` 的回到 `open`；附件按会话前缀删除；附件删除失败时 `thread/delete` 报错说附件没删。用量行不随会话删除，也没有单独的归档或保存期限。
 - **存储随历史增长。** 每一步既写记录又写投影；压缩只影响发给模型的内容，旧记录和条目都留在库里。
 - **逐条时间读不出来。** 算不出一个调用等了多久才开始执行，也算不出一轮排队和在槽位里各花了多久，见[没有记录的](#没有记录的)。
-- **几乎没有日志，也没有指标和链路追踪。** 引擎只在用量记录器写失败或读不出一条回答时用 `slog` 打一条警告，没有别的日志，也没有暴露队列长度、槽位占用的指标，宿主只能订阅 feed 或读库。路线图列为[可观测性](/zh/roadmap#_4-可观测性)。
+- **日志稀疏，也没有指标和链路追踪。** 用量补写、目录热更新、旧上传清理等少数后台错误会用默认 `slog`；轮次细节仍要看会话日志、feed 或数据库。引擎没有暴露队列长度、槽位占用的指标。
 
 ## 代码位置
 
@@ -135,7 +136,8 @@
 | ollupi | `conversation/entry.go`、`conversation/view.go` | 记录的种类和字段；折叠成 `Turn`、`Item`、`Response`、`Approval`，`AwaitsReport` |
 | ollupi | `store/sqlite/conversations.go`、`store/sqlite/usage.go` | 写 `entries` 和投影、读视图和分页、`CreateTask`/`StartTask`/`DeleteTask`；`MissingUsage` |
 | ollupi | `store/sqlite/migrations/0004_tasks.sql`、`0011_usage.sql` | `tasks`、`usage` 两张表和索引 |
-| ollupi | `run/model.go`、`run/tools.go` | 回答、思考时刻、流式增量、脱敏与还原、被抢先的回复整批不写；调用的记录与执行、后台任务的启动与报告 |
+| ollupi | `run/model.go`、`run/tools.go`、`run/device.go` | 回答、`item/delta`、调用执行、后台任务和设备工具等待 |
+| ollupi | `app/devices.go`、`gateway/devices.go` | `ClientAsked` 过期、`clientTool/*` 领取与回写 |
 | ollupi | `usage/usage.go` | 从 `modelResponded` 补出 `usage` 表 |
 | ollupi | `prompt/observation.go` | `OutputText`、`clip`、`maxObservationTokens`、`endedObservationTokens`、`minOutputTokens` |
 | ollupi | `gateway/wire.go`、`gateway/threads.go` | `TurnRow`、`ItemRow`、`ResponseRow`；`thread/read`、`thread/resume` |

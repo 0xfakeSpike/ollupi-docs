@@ -1,26 +1,27 @@
 # Overview
 
-Ollupi is two projects: a Go agent engine, and a macOS desktop app built on it.
+Ollupi is a pooled agent runtime made of three runtime components: the Go engine/server, the Desktop client and orchestrator, and an independent macOS runner. The engine accepts any number of sessions and schedules them within fixed session, model and tool limits; excess work waits in queues instead of starting unbounded processes.
 
-| | ollupi | ollupi-desktop |
-|---|---|---|
-| What | A Go library, an agent runtime | An Electron app with a Go backend, `ollupid` |
-| For | Cloud providers building personal agent services at scale | People using an agent on their own Mac |
-| Shape | One process hosts every user and session of one shard | One local user; the backend runs as a sidecar hosted by the app |
-| Interface | JSON-RPC 2.0 over WebSocket | The desktop interface |
-| Repository | [0xfakeSpike/ollupi](https://github.com/0xfakeSpike/ollupi) | [0xfakeSpike/ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop) |
+| | ollupi | ollupi-desktop | ollupi-sandbox-macos |
+|---|---|---|---|
+| What | Go engine, embeddable library and `ollupi serve` server | Electron client and local/remote runtime orchestrator | Authenticated macOS Seatbelt runner |
+| For | Single-user or multi-user deployments | People operating Ollupi from a Mac | Running engine work on a Mac, bundled or standalone |
+| Shape | One process hosts the users and sessions of one shard | Connects to a local or remote engine; starts bundled local services when requested | One service exposes fixed-root jobs and managed workspaces |
+| Interface | JSON-RPC 2.0 over WebSocket | Desktop UI plus device-provided tools | HTTP/WebSocket runner contract used by the engine's Mac providers |
+| Repository | [0xfakeSpike/ollupi](https://github.com/0xfakeSpike/ollupi) | [0xfakeSpike/ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop) | [0xfakeSpike/ollupi-sandbox-macos](https://github.com/0xfakeSpike/ollupi-sandbox-macos) |
+
+This documentation snapshot tracks engine `v0.35.14` and Desktop `v0.8.17`.
 
 Why the engine is built this way is on [Why Ollupi](/intro/why).
 
 ![Ollupi architecture](/images/architecture.svg)
 
-## How the two relate
+## How the three relate
 
-The desktop app sits downstream of the engine. Its `sidecar/go.mod` depends on a released engine version, and the app only presents and assembles:
-
-- The engine provides sessions, scheduling, persistence, tools, permissions, the sandbox, memory, scheduled tasks, search and the protocol.
-- The sidecar assembles the engine and adds what only a local machine has: the configuration file and the built-in browser tools.
-- The interface talks to the backend only through the protocol, with types generated from the engine's `protocol.schema.json`.
+- The engine owns sessions, scheduling, persistence, tools, permissions, sandbox-provider orchestration, memory, scheduled tasks, search and the protocol. It can run directly, in the published Linux container, or inside another Go host.
+- Desktop is a client and orchestrator. It connects to an Ollupi server. In local mode it starts the bundled engine and Mac runner as separate processes; in remote mode it connects to the chosen server. Browser capabilities are offered to the engine as device tools.
+- The Mac runner owns macOS command and file execution. It supports a fixed jobs root and provider-managed workspaces, protects non-loopback deployments with token authentication and TLS, and can run independently from Desktop.
+- Desktop and other clients talk to the engine through the protocol, with types generated from the engine's protocol schema. The engine talks to execution backends through sandbox providers: local Mac runner, remote Mac runner, Cloudflare, or a host-supplied provider.
 
 The rule is that logic lives in the layer that owns it. What the engine can do, the app does not do again.
 
@@ -30,6 +31,7 @@ The rule is that logic lives in the layer that owns it. What the engine can do, 
 |---|---|
 | Use the desktop app | [Desktop app quickstart](/app/install) |
 | Embed the engine in your service | [Embed the engine](/integrate/embed), [Gateway protocol](/integrate/protocol) |
+| Run work on a Mac or in a remote sandbox | [Sandbox providers](/engine/sandbox), [Deployment](/integrate/deploy) |
 | Understand how it works | [Core concepts](/intro/concepts), [Architecture](/engine/architecture), [Execution model](/engine/execution) |
 | See performance data | [Benchmarks](/benchmarks/) |
 | Know why it is designed this way | [Design decisions](/reference/decisions), [History](/reference/history), [Articles](/articles/) |

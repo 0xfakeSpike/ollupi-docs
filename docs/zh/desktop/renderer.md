@@ -4,7 +4,7 @@ React 19 写的界面，运行在沙箱里。它把引擎的状态镜像到本�
 
 ## 屏幕和路由
 
-没有 URL 路由。当前屏幕是 `navigation` 里的 `Screen`（`draft`、`thread`、`search`、`memory`、`cron`、`capabilities`、`settings`），`App.tsx` 用 `switch` 选组件：`draft`（`DraftScreen`）是还没创建的会话，选环境、工作区和模型，发第一条消息才创建：在工作区里时环境就是工作区的（`useDraftEnvironment`），在环境选择里换成别的环境会离开工作区，回到不属于工作区的草稿；`thread`（`ConversationScreen`）是标题栏、时间线、输入框和侧边面板；`search` 是全局搜索，`memory`、`cron` 是记忆与定时任务，`capabilities` 是技能、MCP、内置工具，`settings` 是所有设置一页。`found` 是搜索带来的定位目标，列表就绪后滚到那一条并闪一下（`.found` 动画）。
+没有 URL 路由。当前屏幕是 `navigation` 里的 `Screen`（`draft`、`thread`、`search`、`memory`、`cron`、`capabilities`、`models`、`usage`、`settings`），`App.tsx` 用 `switch` 选组件。`draft`（`DraftScreen`）是还没创建的会话，选环境、工作区和模型，发第一条消息才创建：仓库工作区可以保持项目不变并切换任一可用环境，`useCheckoutRoot` 按项目和环境解析 checkout；没选项目时使用所选环境的 scratch workspace；只有旧版固定目录工作区切到别的环境时才会离开工作区。`thread`（`ConversationScreen`）是标题栏、时间线、输入框和侧边面板；`search` 是全局搜索，`memory`、`cron` 是记忆与定时任务，`capabilities` 是技能、MCP、内置工具，`models` 与 `usage` 是独立屏幕，`settings` 是设置页。`found` 是搜索带来的定位目标，列表就绪后滚到那一条并闪一下（`.found` 动画）。
 
 - 第一次同步完成前，或后端 `failed` 时，显示 `BackendScreen`；同步过一次之后，重连和重启期间界面保持原样，连接状态只在侧边栏底部。
 - 协议版本不一致时，窗口顶部加一条横幅。
@@ -57,7 +57,9 @@ React 19 写的界面，运行在沙箱里。它把引擎的状态镜像到本�
 
 ### 事件归并
 
-`applyEvent` 是唯一入口。通知带落库后的完整行，所以多是替换，不是打补丁：`turn/changed` 用 `upsertTurn`；`item/changed` 用 `upsertItem` 按 ID 替换再按 `seq` 排序，比手里那份更旧（`updated` 更小）的行不覆盖；三种 `changed` 都只应用 `seq` 比时间线新的。条目从开始、未完成时的变化（比如审批前冻结的执行内容）到结束都走 `item/changed`，每次带完整的一行。`item/agentMessage/delta` 和 `item/reasoning/textDelta` 用 `appendDelta`：增量不保证完整，条目还没到时先给它建一个临时条目往里写，直到 `item/changed` 带着全文把它替换掉。`thread/changed` 有行时 `setThread`，没行是会话已删除，从 store 移除并回草稿页。
+`applyEvent` 是唯一入口。通知带落库后的完整行，所以多是替换，不是打补丁：`turn/changed` 用 `upsertTurn`；`item/changed` 用 `upsertItem` 按 ID 替换再按 `seq` 排序，比手里那份更旧（`updated` 更小）的行不覆盖；三种 `changed` 都只应用 `seq` 比时间线新的。条目从开始、未完成时的变化（比如审批前冻结的执行内容）到结束都走 `item/changed`，每次带完整的一行。
+
+流式正文和思考统一走 `item/delta`，载荷用 `type` 的 `agentMessage` / `reasoning` 区分两类文本，`offset` 按 UTF-16 code unit 计数。`appendDelta` 在 offset 指定的位置写入：重复收到同一增量不会把文字再追加一遍；条目还没到时先建临时条目，直到 `item/changed` 带着落库全文替换它。旧的两种专用 delta 通知已不在当前协议里。`thread/changed` 有行时 `setThread`，没行是会话已删除，从 store 移除并回草稿页。
 
 ### 分页
 
@@ -81,7 +83,7 @@ React 19 写的界面，运行在沙箱里。它把引擎的状态镜像到本�
 
 `requests` 域按条目 ID 存待处理请求，每项持有 JSON-RPC 请求的 `resolve`；工具调用的行用 `usePendingRequest(item.id)` 找到它，卡片画在行下面，`item/changed` 带来的条目不再等审批或回答时把它移除。子 agent 的请求画在父会话的 `Agent` 调用下面，子 agent 的会话只读。
 
-需要全权（full access）的调用是危险级别（`fullAccess` 取自冻结执行里的 `escalated`）：不提供"这件事里都可以"，主按钮是"允许完全访问"，回车也不会替人确认这一下。
+需要全权（full access）的调用是危险级别（`fullAccess` 取自冻结执行里的 `escalated`）：不提供临时的“这件事里都可以”，一次性主按钮是“允许完全访问”，回车也不会替人确认这一下。若请求带 `suggestedRules`，展开细节还能选 `acceptAlways`；引擎会把这些规则写进工作区或父会话的 `escalate` 层。
 
 ### 发送消息
 
@@ -107,7 +109,7 @@ React 19 写的界面，运行在沙箱里。它把引擎的状态镜像到本�
 
 ### 工作区文件链接
 
-`workspacePath` 判断一段文字是不是工作区路径：相对路径或根目录下的绝对路径，去掉开头的 `./` 和结尾的 `:行号`；不含 `/` 又没有扩展名的词不算。是否存在由 `files.kind` 问主进程，找到的记住，找不到的下次再问。单击在文件面板打开，⌘+点击用默认应用打开。
+`workspacePath` 判断一段文字是不是工作区路径：相对路径或当前 checkout 根目录下的绝对路径，去掉开头的 `./` 和结尾的 `:行号`；不含 `/` 又没有扩展名的词不算。是否存在由 `fileKind` 经网关调用 `workspace/statFile`，找到的记住，找不到的下次再问。单击只在文件面板打开；工作区可能在另一台机器或云 Sandbox，所以不提供「用本机默认应用打开」。
 
 ## 搜索
 
@@ -119,7 +121,7 @@ React 19 写的界面，运行在沙箱里。它把引擎的状态镜像到本�
 
 ## 设置页
 
-设置在一页（`SettingsScreen`），左侧列表按 `sections` 顺序：`general`、`redaction`、`notifications`、`appearance`、`language`、`permissions`、`models`、`usage`。等后端回答的几节排在后面，免得到位时把上方内容顶下去。
+设置在一页（`SettingsScreen`），路由标签按 `settingsTabs` 排列：`profiles`、`general`、`servers`、`environments`、`redaction`、`notifications`、`appearance`、`language`、`permissions`。模型和用量现在是 `Screen` 里的独立页面，不在 `settingsTabs` 中。
 
 ### 用量
 

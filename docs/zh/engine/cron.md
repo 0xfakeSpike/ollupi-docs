@@ -52,7 +52,7 @@
 
 ### 谁能建任务
 
-协议的 `cron/*` 只按归属查会话（`app.inThread` → `thread`），顶层会话和子 agent 会话一样能建。挡住子 agent 的是模型侧：`agent/agent.go` 的 `roles` 里，三个主 agent 角色（`full-main-agent`、`compact-main-agent`、`hub-main-agent`）带 `cron` 提供方；八个子 agent 角色都不带，`general-sub-agent` 显式 `Without` 它，其余七个的 `Providers` 白名单里没有它。
+协议的 `cron/*` 只按归属查会话（`app.inThread` → `thread`），顶层会话和子 agent 会话一样能建。挡住子 agent 的是模型侧：`agent/agent.go` 的 `roles` 里，三个主 agent 角色（`full-main-agent`、`compact-main-agent`、`hub-main-agent`）带 `cron` 提供方；三个子 agent 角色都不带，`general-sub-agent` 显式 `Without` 它，`explore-sub-agent` 与 `verify-sub-agent` 的 `Providers` 白名单里也没有它。
 
 ## 调度表达式
 

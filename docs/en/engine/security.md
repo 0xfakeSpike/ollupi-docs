@@ -14,3 +14,11 @@ The full page covers:
 - Approvals bound to what runs
 - Isolating users
 - Known gaps
+
+The deployment model catalog and its API credentials are shared configuration
+in `deployment.sqlite`; users select `settings.model` and
+`settings.learnModel` from it. Per-user model clients or keys are not a default
+isolation boundary. An embedding host may opt into `ClientFor` to route a
+user's calls elsewhere, while the catalog still defines selectable models and
+limits. User isolation otherwise relies on owned-data checks, per-user event
+delivery, environment Boxes and slot limits.

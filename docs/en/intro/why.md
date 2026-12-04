@@ -70,7 +70,7 @@ Ollupi does pooling at the runtime layer. All four conditions require the runtim
 | Condition | How Ollupi meets it |
 |---|---|
 | Schedule separately, each with its own limit | Three limits, one for each bottleneck. Session pool: a fixed number of slots, with the total and the per-user limit configurable; subagents and scheduled tasks are ordinary sessions in the pool. Model calls: rate-limited by the provider's quota; tool runs do not take model-call places. Tool pool: tool calls moved to the background queue here, with the total and the per-user limit configurable; the model is told "started" and goes on with other work |
-| Separate the runtime from the sandbox | Commands and file operations all go through the same sandbox interface; locally the macOS system sandbox is used, and a cloud sandbox can be plugged in |
+| Separate the runtime from the sandbox | Commands and file operations all go through the same provider/Box interface; current deployments can use the independent macOS Seatbelt runner, the Cloudflare provider, or a host-supplied provider |
 | No session state in the runtime | Each session is an append-only log, and its state is computed from the log; process memory records only which slots are held; when a process exits a standby takes over, and capacity grows by adding shards |
 | Do not blindly redo on waking | Before a tool runs, the log first records "started"; a call cut off partway is marked "may have taken effect" |
 
@@ -95,19 +95,29 @@ One thing not yet solved: the limits cap concurrent sessions, model requests and
 | A shared runtime uses less memory than one process per session | About 112 KB per active session; with one process per session, 17.7 MB for Ollupi and 129 MB for DeepSeek Harness |
 | With shared limits, bursts do not cause failures | 3000 turns submitted at once with a quota of 256: all complete on Ollupi, with no 429s; the other three complete 483–1764 |
 | After the process is killed, it continues from where it stopped without redoing | 30 kills while 500 sessions run: all 600 turns completed, and of 110 calls cut off, 0 redone |
-| Latency at full load | At 1536 sessions at once, a turn is about 5% slower than alone (17 s); at 4096, its median is 48.2 s, nearly all of the extra time spent waiting for the one SQLite connection |
+| Latency at full load (historical v0.18.0 store) | At 1536 sessions at once, a turn is about 5% slower than alone (17 s); at 4096, its median is 48.2 s, nearly all of the extra time spent waiting for that version's one SQLite connection |
 | Resources held by an agent suspended in a virtual machine | To be added |
 | How long a standby takes to take over | 1.3 s at the median with a 1.5 s lease; across 8 kills, all 480 turns complete |
 | How a heavy user affects others on the same shard | With one user filling every slot, the others wait 206 s; with a per-user limit of 64 slots, they wait 8 ms and their turns take 17.1 s, as alone |
 | Fairness between users | To be added |
 | Whether adding shards scales linearly | On one machine, 4096 sessions over 1, 2 and 4 shards run 84.9, 116.3 and 144.4 turns a second, and at 4 shards the machine runs out first; with a machine for each shard, to be added |
 
-The data so far comes from [benchmarks](/benchmarks/) and the [comparison with other harnesses](/benchmarks/#comparison): a simulated model and simulated tools, on one Apple M1 with 8 GB of memory; Ollupi was measured on v0.18.0 (2026-11-19), one run each. What is still blank is in [what to measure next](/benchmarks/plan).
+The data so far comes from [benchmarks](/benchmarks/) and the [comparison with other harnesses](/benchmarks/#comparison): a simulated model and simulated tools, on one Apple M1 with 8 GB of memory; Ollupi was measured on v0.18.0 (2026-11-19), one run each. The current store instead uses four read connections and one serialized write queue. Those old numbers remain valid for their recorded build, but the old single-connection bottleneck is not a current measurement; the same suite must be rerun. What is still blank is in [what to measure next](/benchmarks/plan).
 
-## Two projects
+## Three runtime components
 
-- **[ollupi](https://github.com/0xfakeSpike/ollupi)**, the engine: a Go library for hosts that serve many users. Start with [embed the engine](/integrate/embed).
-- **[ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop)**, a macOS app built on the engine. It is the engine's simplest real deployment, one user with many sessions, and the author uses it every day. Start with the [desktop quickstart](/app/install).
+- **[ollupi](https://github.com/0xfakeSpike/ollupi)** is the Go engine and server. It owns scheduling, persistence, the protocol and provider orchestration, and can run directly or in the published Linux container. Start with [embed the engine](/integrate/embed).
+- **[ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop)** is the Electron client and orchestrator. It connects to a local or remote Ollupi server, and offers browser capabilities as device tools. Start with the [desktop quickstart](/app/install).
+- **[ollupi-sandbox-macos](https://github.com/0xfakeSpike/ollupi-sandbox-macos)** is the independent macOS Seatbelt runner. Desktop can bundle it, while another engine can reach it as an authenticated TLS service.
+
+```mermaid
+flowchart LR
+  D["Desktop or another client"] -->|"JSON-RPC / WebSocket"| E["Ollupi engine/server"]
+  D -->|"device tools"| E
+  E -->|"Mac provider"| M["macOS runner"]
+  E -->|"Cloudflare provider"| C["Cloudflare sandbox"]
+  E -->|"custom provider"| X["other Box"]
+```
 
 What comes next is on the [roadmap](/roadmap).
 

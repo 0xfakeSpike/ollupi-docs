@@ -4,14 +4,14 @@
 
 ## 概念与状态
 
-一个会话属于一个用户，可以属于一个工作区（`workspaceId`），也可以不属于任何工作区（界面上叫 general）。它在某个执行环境（`environmentId`）里运行，环境建会话时定下，之后不变，见[工作区与执行环境](/zh/integrate/protocol/workspaces)。
+一个会话属于一个用户，也总属于一个工作区（`workspaceId`）和一个执行环境（`environmentId`）。没有显式选择项目时，引擎把会话放进所选环境自带的 scratch 工作区；工作区和环境都在建会话时定下，之后不变，见[工作区与执行环境](/zh/integrate/protocol/workspaces)。
 
 会话的内容是只追加的日志，轮次和条目是从日志算出的投影，机制见[持久化](/zh/engine/persistence)；客户端看不到日志本身，只看到投影出的行。
 
 | 种类 | 怎样产生 | `parentThreadId` | 在 `thread/list` 里 |
 |---|---|---|---|
 | 顶层会话 | 客户端调 `thread/start` | 没有 | 列出 |
-| 子 agent 会话 | 模型调子 agent 工具（`general-sub-agent`、`browser-sub-agent` 等），引擎自己建 | 父会话的 ID | 不列出 |
+| 子 agent 会话 | 模型调子 agent 工具（`general-sub-agent`、`explore-sub-agent`、`verify-sub-agent`），引擎自己建 | 父会话的 ID | 不列出 |
 
 两种会话用同一套方法，子 agent 会话也能改名、标记已读、改权限、归档、删除；`thread/list` 只列顶层会话，因为列表要回答"用户有哪些对话"，子会话属于父会话里的某次调用。
 
@@ -25,8 +25,9 @@
 | `active` | 当前一轮在排队等槽位、在运行，或回答完了在等它启动的子 agent 回报 |
 | `waitingOnApproval` | 当前一轮有调用在等审批；或者某个子 agent 会话在等审批 |
 | `waitingOnUserInput` | 当前一轮有调用在等用户回答；或者某个子 agent 会话在等回答 |
+| `waitingOnClient` | 当前一轮的设备工具调用已经持久化，正等拥有该设备的客户端连接执行或恢复 |
 
-子 agent 会话在等用户时，父会话也显示为在等：子会话的记录写入时，存储在同一个事务里重算祖先会话的状态，审批排在提问前面（`conversation.RollUp`），父会话状态变了也会收到 `thread/changed`。等子 agent 本身不是一种状态，这时是 `active`。
+子 agent 会话在等用户时，父会话也显示为在等：子会话的记录写入时，存储在同一个事务里重算祖先会话的状态，审批排在提问前面（`conversation.RollUp`），父会话状态变了也会收到 `thread/changed`。设备调用不是在等用户，子会话的 `waitingOnClient` 不向父会话上卷；父会话等子 agent 本身也不是一种状态，这时仍是 `active`。
 
 `repliedAt` 是顶层会话最近一次结束一轮的时间，`readAt` 是最近一次 `thread/markRead` 的时间；`repliedAt` 比 `readAt` 晚（或有 `repliedAt` 而没有 `readAt`）时会话有用户没看过的回答，子 agent 会话的轮次结束不写 `repliedAt`。引擎只记这两个时间，"未读"由客户端比较得出。
 
@@ -40,15 +41,15 @@
 
 | 参数 | 类型 | 说明 |
 |---|---|---|
-| `workspaceId?` | string | 所属工作区。省略时不属于任何工作区 |
-| `environmentId?` | string | 执行环境，必须是这个用户的。省略时：在工作区里取工作区的环境，不在工作区取他的第一个环境。和 `workspaceId` 一起给时必须是工作区的环境 |
+| `workspaceId?` | string | 所属工作区。省略时使用所选环境的 scratch 工作区；环境也省略时使用用户第一个环境的 scratch 工作区 |
+| `environmentId?` | string | 执行环境，必须属于这个用户。GitHub repository project 可选择任意本人的环境；scratch、hub 和未链接仓库的旧固定目录 project 只能使用其保存的环境。省略时先用工作区保存的导入环境，没有时用用户的第一个环境 |
 | `title?` | string | 去掉首尾空白后最多 120 字符（`account.maxNameRunes`），可以为空 |
 
 新会话这一层的权限设置是空的，按部署、用户、工作区三层运行，之后用 `thread/updatePermissions` 改，见[权限](/zh/integrate/protocol/permissions)。结果 `{thread: ThreadRow}`，回复之前已发出 `thread/changed`。
 
 | 错误 | 什么时候 |
 |---|---|
-| `-32602` | 标题超过 120 字符；参数里有多余字段；`environmentId` 不是工作区的环境（`invalid environment: workspace <名称> is a folder of another environment`） |
+| `-32602` | 标题超过 120 字符；参数里有多余字段；给 scratch、hub 或旧固定目录 project 指定了不同环境（`invalid environment: workspace <名称> is a folder of another environment`） |
 | `-32004` | 工作区或执行环境不存在，或属于别的用户 |
 | `-32014` | 工作区已归档 |
 
@@ -80,7 +81,7 @@
 
 | 参数 | 类型 | 说明 |
 |---|---|---|
-| `workspaceId?` | string \| null | 省略或 `null` 不过滤；空字符串只列不属于任何工作区的；ID 只列这个工作区的 |
+| `workspaceId?` | string \| null | 省略或 `null` 不过滤；ID 只列这个工作区的。当前会话总有工作区，空字符串是旧客户端形状，在当前数据中没有匹配项 |
 | `archived?` | boolean | `false` 或省略只列未归档的，`true` 只列已归档的 |
 | `after?` | `ThreadCursor` | 从这一项之后开始，传上一页最后一项的 `updatedAt`、`createdAt`、`id`；三个一起比较，`updatedAt` 相同的会话也能稳定翻过去 |
 | `limit?` | integer | 每页条数，默认 20（`defaultLimit`），范围 1 到 100（`maxLimit`） |
@@ -164,8 +165,8 @@
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `id` | string | 会话 ID |
-| `workspaceId?` | string | 所属工作区。不出现时会话不属于任何工作区 |
-| `environmentId?` | string | 执行环境，建会话时选定，之后不变。每个会话都有，所以总出现 |
+| `workspaceId` | string | 所属工作区。当前 schema 非空；省略工作区创建会话时实际写入所选环境的 scratch 工作区 |
+| `environmentId` | string | 执行环境，建会话时选定，之后不变。当前 schema 非空 |
 | `title` | string | 标题，可以是空字符串。子 agent 会话取任务的短标题 |
 | `settings` | `PermissionSettings` | 会话这一层的权限设置，见[权限](/zh/integrate/protocol/permissions) |
 | `parentThreadId?` | string | 子 agent 会话的父会话。顶层会话没有 |
@@ -178,7 +179,7 @@
 | `repliedAt?` | string \| null | 最近一轮结束的时间，只有顶层会话有 |
 | `readAt?` | string \| null | 最近一次 `thread/markRead` 的时间 |
 
-`ThreadStatus` 是 `idle`、`active`、`waitingOnApproval`、`waitingOnUserInput`，含义见[会话状态](#会话状态)。用户 ID 不在行里：会话总属于连接所认出的那个用户。
+`ThreadStatus` 是 `idle`、`active`、`waitingOnApproval`、`waitingOnUserInput`、`waitingOnClient`，含义见[会话状态](#会话状态)。用户 ID 不在行里：会话总属于连接所认出的那个用户。
 
 ## 错误与边界
 

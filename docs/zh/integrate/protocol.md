@@ -1,6 +1,6 @@
 # 网关协议
 
-网关（gateway）是引擎对外的唯一接口：WebSocket 上的 JSON-RPC 2.0。客户端用它管理会话（thread）、发起一轮（turn）、跟上条目（item）的变化、回答审批和提问，也用它读写工作区、定时任务、记忆、待办和用量。
+网关（gateway）是引擎的对外控制接口：WebSocket 上的 JSON-RPC 2.0，另有经过同一认证的上传、附件、工作区预览和终端 HTTP/WebSocket 路径。客户端经同一份契约管理会话、身份、模型、技能、工作区、设备工具、定时任务、记忆、待办、用量与在场时间。
 
 协议由 `gateway/protocol.go` 里的变量 `protocol` 声明：方法、通知、服务端请求、客户端通知、错误码、关闭码、握手状态都写在这一处。同一张表既做运行时分发，又是 `gateway/protocol.schema.json` 的生成来源，所以契约、类型和实际行为不会各走各的。当前有 82 个方法、16 种通知、2 种服务端请求、1 种客户端通知、18 个错误码、6 个关闭码、4 个握手拒绝状态。按模块看方法见[模块](#模块)，按类型名查归属见[类型索引](/zh/integrate/protocol-types)。
 
@@ -56,7 +56,7 @@
 
 ## 握手
 
-1. 客户端发 `initialize`，带 `clientInfo: {name, version}`。
+1. 客户端发 `initialize`，带 `clientInfo: {name, version}`。来自某台设备的连接还可带 `device: {id, name}` 和按提供方分组的 `tools`；这些工具只在设备连接期间进入用户的工具表，见[设备与客户端工具](/zh/integrate/protocol/devices)。
 2. 网关回 `serverInfo: {name: "ollupi", version}` 和 `protocolSha256`。
 3. 回复入队之后，这条连接订阅这个用户的变化，标记为已初始化，并把这个用户所有在等回答的审批和提问按发起时间重发一遍；读不出来时以 1011 关闭。
 4. 客户端发 `initialized` 通知。
@@ -73,8 +73,10 @@
 | [一轮与条目](/zh/integrate/protocol/turns) | `turn/start`、`turn/steer`、`turn/interrupt` | `turn/changed`、`item/changed`、`item/delta`、`error` | |
 | [审批与提问](/zh/integrate/protocol/approvals) | | | `item/toolCall/requestApproval`、`item/tool/requestUserInput` |
 | [权限](/zh/integrate/protocol/permissions) | `thread/updatePermissions`、`workspace/updatePermissions`、`settings/updatePermissions` | | |
-| [工作区与执行环境](/zh/integrate/protocol/workspaces) | `workspace/list`、`add`、`rename`、`move`、`archive`、`startHub`、`linkRepository`、`resolve`、`updatePermissions`、`updateInstructions`、`updateProviders`；`environment/list`、`add`、`rename`、`delete` | `workspace/changed`、`environment/changed` | |
-| [模型、工具与 MCP](/zh/integrate/protocol/models-tools) | `model/list`、`tool/list`、`mcpServer/list`、`set`、`delete` | `mcpServer/changed` | |
+| [工作区与执行环境](/zh/integrate/protocol/workspaces) | `workspace/list`、`add`、`rename`、`move`、`archive`、`startHub`、`linkRepository`、`resolve`、`updatePermissions`、`updateInstructions`、`updateProviders`；`listFiles`、`readFile`、`statFile`、`changes`、`diff`、`stage`、`unstage`、`discard`、`commit`；`environment/list`、`listFolders`、`makeFolder`、`add`、`rename`、`delete`；`terminal/open`、`resize`、`close` | `workspace/changed`、`environment/changed` | |
+| [模型、技能、工具与 MCP](/zh/integrate/protocol/models-tools) | `model/list`、`catalog/read`、`set`；`skill/list`、`read`、`set`、`delete`、`parse`；`tool/list`；`mcpServer/list`、`set`、`delete` | `model/changed`、`catalog/changed`、`skill/changed`、`mcpServer/changed` | |
+| [身份与在场时间](/zh/integrate/protocol/users-presence) | `user/read`、`update`、`list`、`create`、`delete`；`presence/record`、`summary` | `user/changed` | |
+| [设备与客户端工具](/zh/integrate/protocol/devices) | `clientTool/list`、`describe`、`result`、`readFile` | 调用状态走 `item/changed` | |
 | [定时任务](/zh/integrate/protocol/cron) | `cron/list`、`create`、`pause`、`delete` | `cron/changed` | |
 | [记忆](/zh/integrate/protocol/memory) | `memory/list`、`status`、`update`、`move`、`forget` | `memory/changed` | |
 | [搜索](/zh/integrate/protocol/search) | `search` | | |
@@ -90,7 +92,7 @@
 
 **字段。** 可选字段用 `omitempty`，空字符串、`0`、`false`、空数组都不发，客户端要把"缺"当成零值。时间是 RFC 3339 的 UTC 字符串，带纳秒；ID 是字符串，通常是 UUID，待办的 `id` 是整数。多数字段是 camelCase，给模型看的类型用 snake_case（`input_schema`、`exit_code`）。
 
-**通知。** 会话、轮次和条目的变化都来自对话日志的一次提交：同一次提交改变的会话行、轮次、条目各发一条 `thread/changed`、`turn/changed`、`item/changed`，带提交之后的完整行和这次提交的序号 `seq`。客户端按 `id` 整行替换，不做字段合并；`seq` 不大于自己读到的那一页的 `seq` 的通知已包含在那一页里，丢掉即可，见[写一个客户端](/zh/integrate/client#用-seq-对齐)。`*/changed` 里对象为 `null` 表示已删除。`seq` 是整个分片的提交计数，和条目的 `seq`（条目在日志里的位置）不同。
+**通知。** 会话、轮次和条目的变化都来自对话日志的一次提交：同一次提交改变的会话行、轮次、条目各发一条 `thread/changed`、`turn/changed`、`item/changed`，带提交之后的完整行和这次提交的序号 `seq`。用户所有数据的列表（工作区、设置、MCP、记忆、待办、技能）以及部署级目录/身份通知也用同一条提交序号对齐。客户端按主键整行替换，不做字段合并；`seq` 不大于自己读到的列表结果 `seq` 的通知已包含在结果里，丢掉即可。`*/changed` 里对象为 `null` 表示已删除。`seq` 是整个分片的提交计数，和条目的 `seq`（条目在日志里的位置）不同。
 
 ## 错误码
 
@@ -99,7 +101,7 @@
 | `-32700` | `parseError` | 消息不是合法 JSON |
 | `-32600` | `invalidRequest` | 非文本帧、版本不对、不是请求也不是响应、重复初始化 |
 | `-32601` | `methodNotFound` | 方法不存在 |
-| `-32602` | `invalidParams` | 参数解码失败；`limit`、`beforeSeq`、`archived`、`expectedTurnId`、`turnId`、`paused` 等显式检查；`app.ErrInvalid*`（消息、回答、决定、路径、环境、查询、待办）、`ErrEnvironmentInUse`、`ErrFirstEnvironment`、`account.ErrInvalidName`、`ErrInvalidMCPServer`、`policy.ErrInvalidSettings`、`memory.ErrInvalidChange`、`kit.ErrUnknownTool`、`kit.ErrInvalidArguments`、`cron.ErrInvalidJob` |
+| `-32602` | `invalidParams` | 参数解码失败；显式必填检查；`app.ErrInvalid*`（消息、回答、决定、路径、环境、查询、待办、在场、用户、设备文件）、名称/模型目录/技能/MCP/权限/定时任务校验失败 |
 | `-32603` | `internalError` | 结果无法编码 |
 | `-32000` | `serverError` | 其余所有错误 |
 | `-32002` | `notInitialized` | 未初始化 |
@@ -134,7 +136,8 @@
 | ollupi | `gateway/protocol.go` | 协议表、错误码、关闭码和握手状态、参数和结果类型 |
 | ollupi | `gateway/wire.go`、`gateway/protocol.schema.json` | 发给客户端的行；生成的契约 |
 | ollupi | `gateway/server.go`、`gateway/auth.go` | 升级、连接、`initialize`、变化到通知的映射；Host 和令牌检查 |
-| ollupi | `gateway/serve.go`、`gateway/threads.go`、`gateway/owned.go` | `Options` 与默认连接参数；会话、工作区、待办、用量的处理函数 |
+| ollupi | `gateway/serve.go`、`gateway/threads.go`、`gateway/owned.go` | `Options` 与默认连接参数；会话、用户、工作区、模型目录、技能、待办、用量和在场的处理函数 |
+| ollupi | `gateway/devices.go`、`gateway/workspacefiles.go`、`gateway/terminals.go`、`gateway/attachments.go` | 设备工具；文件/Git；终端；上传与附件的附加路径 |
 | ollupi | `gateway/schema_test.go`、`gateway/gateway_test.go` | schema 生成器、枚举检查、错误映射和连接流程测试 |
 | ollupi | `pkg/jsonrpc/jsonrpc.go`、`pkg/wshub/wshub.go` | JSON-RPC 编解码与出站队列；每用户连接数、心跳、寿命 |
 | ollupi | `auth/auth.go`、`store/feed.go`、`router/` | `Authenticate` 与 `/healthz`；把提交的变化交给订阅者；多分片路由 |

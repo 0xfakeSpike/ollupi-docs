@@ -33,7 +33,42 @@
 
 `sandbox.Env` 是提供者看到的一个环境：`User`、`ID`；`Config`，`Check` 认可过的设置；`State`，提供者上次留下的状态，比如云沙箱的 ID，沙箱还没建过时为 nil；`Keep`，在交出 Box 之前把新状态记下来，进程重启后 `Open` 凭它找回同一个沙箱。
 
-**macOS 由独立 runner 提供。** 远程 Mac Sandbox 接受预配置作业和工作区文件读取。Desktop 通过受鉴权的回环接口打开已有本机环境，沿用每个环境的工作区路径。
+**macOS 由独立 runner 提供。** `ollupi-sandbox-macos` 是单独的 Go
+进程，不编进 Ollupi。它必须在 macOS 上由非 root 账号运行，所有 HTTP
+和 WebSocket 路径都要求同一个 Bearer token；token 是 32 个随机字节的
+64 位小写十六进制字符串。它有两套契约：
+
+| 驱动 | runner 配置 | 能力 |
+| --- | --- | --- |
+| `mac-workspace` | `manageWorkspaces: true` | 每个 `<用户>/<环境>` 一个目录，支持文件、命令、流式进程、GitHub 检出及可选终端 |
+| `mac-jobs` | `jobs` | 只读工作区文件和 runner 本地预先写好的作业名；调用方不能传 argv 或环境变量 |
+
+工作区模式把环境放在
+`<workspace>/<用户>/<环境>`，项目检出放在其
+`repositories/<owner>/<repo>`。普通命令不联网；专用检出操作只接受
+GitHub HTTPS 或 SSH URL，并使用 runner 账号的非交互 Git 凭据。
+`allowTerminal` 开登录 shell；`allowHostAccess` 才允许受管请求碰获准的
+宿主路径并申请全权。两项默认都关，`denyRead` 在终端和全权命令中仍然
+生效。
+
+runner 默认监听 `127.0.0.1:59191`。监听非回环地址时必须自己配置 TLS；
+证书 SAN 要匹配 Ollupi 使用的主机名，Ollupi 所在宿主或容器要信任签发
+CA。引擎只允许 `127.0.0.1`、`::1` 使用明文 HTTP，其他地址必须是 HTTPS，
+也不跟随重定向。LAN runner 仍要用防火墙只放行 Ollupi 宿主，不能直接
+暴露到公网。
+
+Desktop 启动的是两个独立回环进程：Ollupi 与 Mac runner。它只对这个
+受信本机组合打开 workspace、终端和 host access，把 Ollupi 数据目录放入
+`denyRead`，并以一次性的 endpoint 交给引擎，见
+[本机 Ollupi 与 Mac Sandbox](/zh/desktop/sidecar)。
+
+**Cloudflare provider 每个环境一个远端沙箱。** 第一次 `Open` 经 bridge
+创建沙箱，把返回 ID 通过 `Env.Keep` 写进环境状态；进程重启后用同一个
+ID 接回。bridge 已经没有这个沙箱时会新建并更新 ID；删除环境时
+`Remove` 删除远端沙箱。默认根目录是 `/workspace`，保存的 `root_path` 或
+独立服务的 `--cloudflare-root` 可选择 `/workspace` 下的子目录。命令、
+文件、流式进程和 PTY 都经 bridge，真正的隔离边界在远端沙箱而非 Ollupi
+进程。
 
 **环境由 `environment.Boxes` 打开。** 宿主把提供者按 ID 放进 `host.Config.Sandboxes`，用 `host.Config.Sandbox` 指定每个用户的第一个环境是哪个提供者的沙箱；一个提供者都没有，或 `Sandbox` 不在其中时，`host.New` 失败。
 
@@ -51,11 +86,37 @@
 | `web_fetch` | 会话的环境，请求经它的 `Transport()` 发出 |
 | `activate_skill` 放技能的文件 | 会话的环境，放在环境文件夹（`Roots()[0]`）下的 `.ollupi/skills/<名字>` |
 | 系统提示词的 `# ENVIRONMENT` | 会话的环境，见[系统提示词](/zh/engine/context#系统提示词) |
-| `workspace/add`、`workspace/move` | 工作区所在的环境 |
+| `workspace/add` 导入旧目录、`workspace/move` | 参数选择或旧目录保存的环境；纯 GitHub 仓库登记不打开 Box |
 | 用户的 MCP 服务器 | 用户的第一个环境；stdio 服务器在能给全权的 Box 里以全权运行 |
-| 按路径发来的附件 | 用户的第一个环境，也就是发消息的客户端所在的那台机器 |
+| 设备本地附件 | 客户端先经认证的 `POST /uploads` 上传到 Ollupi 附件存储，不从执行环境按路径读取 |
+| `workspaceFile` 输入 | 会话记录的工作区与环境；GitHub 项目从该环境自己的 checkout 读取 |
 
-会话在哪个环境里由应用层定：在工作区里的会话用工作区的环境，不在工作区的用开会话时指定的环境，默认是用户的第一个，见[工作区](/zh/engine/workspace#一个工作区是什么)。
+会话在哪个环境里由应用层定，并始终保存工作区和环境：省略工作区时使用所选环境的 scratch 工作区；GitHub repository project 可选择任意属于同一用户的环境并在其中检出；scratch、hub 和未链接仓库的旧固定目录 project 只能使用其保存的环境。省略环境时先用工作区保存的导入环境，没有时用用户的第一个环境，见[工作区](/zh/engine/workspace#一个工作区是什么)。
+
+## 独立服务怎样选择提供者
+
+`ollupi serve` 与 Desktop 共用
+`<Ollupi home>/data/deployment.sqlite`。其中 `sandbox_endpoints` 表保存
+驱动、URL、token 和可选根目录。token 在库中是明文，所以文件必须是
+权限 `0600` 的普通文件，数据目录应保持 `0700`；不要把这份库当普通
+配置发布。
+
+Mac endpoint 的优先级是：
+
+1. 同时传 `OLLUPI_MAC_SANDBOX_URL` 和 `OLLUPI_MAC_SANDBOX_TOKEN` 时使用
+   这次显式配置；`OLLUPI_MAC_SANDBOX_MODE=workspace` 选择
+   `mac-workspace`，不写则是 `mac-jobs`。
+2. 显式配置通过格式校验后默认覆盖库里的 `mac` 行；
+   `OLLUPI_MAC_SANDBOX_EPHEMERAL=1` 让它只对本进程有效，Desktop 本机
+   runner 就用这个模式。
+3. URL 没有设置时整行读取已保存的 `mac` endpoint；只写 token 或 mode
+   不会局部覆盖保存值。
+
+Cloudflare 从保存的 `cloudflare` 行加载；独立 `ollupi serve` 不再读取旧的
+`SANDBOX_API_URL`、`SANDBOX_API_KEY`。嵌入 Ollupi 的应用仍可从自己的配置
+源构造 `cloudflare.Provider`。同时提供 Mac 与 Cloudflare 时必须传
+`--default-sandbox mac` 或 `--default-sandbox cloudflare`；只有一个提供者
+时自动选择。容器部署见[多用户与分片部署](/zh/integrate/deploy)。
 
 ::: info 演进
 以前宿主填 `host.Config.Boxes`（`func(user) (Box, error)`），每个用户一个 Box；命令和文件工具由宿主自己用 `workspace.New` 建，配 `Box`、`BoxFor` 或 `BoxIn` 决定在哪个 Box 里跑；环境在库里只是一行名字和种类（`local` 或 `machine`），哪个环境对应哪台机器由宿主自己记。同一件事要在两处配，云环境也只能登记、接不上。现在宿主只给提供者，环境的沙箱由引擎建、记、关，命令和文件工具由 `host.New` 自己装。
@@ -71,7 +132,7 @@
 | `workspace-write` | 同上 | 命令目录、`ExtraWritable`、临时目录，保护路径除外 | Seatbelt |
 | `full-access` | 全部 | 全部 | 直接运行 |
 
-非 macOS 上 `read-only`、`workspace-write` 报错，提示改用 `full-access`；找不到 `/usr/bin/sandbox-exec` 也报错。`full-access` 下没有可解除的限制，`Enforced` 与 `CanEscalate` 都为假。Seatbelt 模式下 `/`、主目录、`~/Library` 及包含它们的目录都不能作命令目录（`validateRoot`）。
+非 macOS 上 `read-only`、`workspace-write` 报错，提示改用 `full-access`；找不到 `/usr/bin/sandbox-exec` 也报错。`full-access` 下没有可解除的普通工作区和网络限制，`Enforced` 与 `CanEscalate` 都为假；但宿主显式传入的 `Config.DenyRead` 在 macOS 上仍用一份最小 Seatbelt profile 隐藏，Desktop 借此保护 Ollupi 数据目录。Seatbelt 模式下 `/`、主目录、`~/Library` 及包含它们的目录都不能作命令目录（`validateRoot`）。
 
 `seatbeltProfile` 每次现拼规则，经 `sandbox-exec -p` 传入：基础放开之后依次是读、写、网络，最后是拒绝段。
 
@@ -81,7 +142,7 @@
 
 ### 禁读路径
 
-`defaultDenyRead` 内置在主目录下，再加 `Config.DenyRead`；禁读路径也不可写。名单覆盖云凭据（`.aws`、`.kube`、`.config/gcloud`、`.netrc`）、代码托管与 AI 工具凭据（`.ssh`、`.git-credentials`、`.config/gh`、`.codex/auth.json`、`.claude/.credentials.json`）、包管理器凭据（`.npmrc`、`.pypirc`、`.cargo/credentials`、`.m2/settings.xml`）、数据库与命令历史（`.pgpass`、`.my.cnf`）、`Library` 下的钥匙串、Cookie 与浏览器数据；完整名单见 `pkg/sandbox/policy.go`。引擎自己的库不在默认名单里，要由宿主写进 `DenyRead`，桌面端写的是 `<home>/data`。
+`defaultDenyRead` 内置在主目录下，再加 `Config.DenyRead`；禁读路径也不可写。名单覆盖云凭据（`.aws`、`.kube`、`.config/gcloud`、`.netrc`）、代码托管与 AI 工具凭据（`.ssh`、`.git-credentials`、`.config/gh`、`.codex/auth.json`、`.claude/.credentials.json`）、包管理器凭据（`.npmrc`、`.pypirc`、`.cargo/credentials`、`.m2/settings.xml`）、数据库与命令历史（`.pgpass`、`.my.cnf`）、`Library` 下的钥匙串、Cookie 与浏览器数据；完整名单见 `ollupi-sandbox-macos/sandbox/policy.go`。内置名单约束受限命令；宿主显式追加的 `Config.DenyRead` 也约束终端与全权命令。引擎自己的库不在默认名单里，Desktop 写入的是 `<home>/data`。
 
 ### 保护名
 
@@ -146,7 +207,7 @@
 
 ## 全权
 
-全权（full access）让一条命令在同一个 Box 里解除沙箱限制，本机就是不加 Seatbelt。模型在 `run_command` 里传 `sandbox_permissions: "require_escalated"`（默认 `use_default`）和一句 `justification`。这两个参数总在 schema 里，能不能用写在系统提示词的 `# ENVIRONMENT` 里：Box 能给全权时，它要求只在命令因沙箱的限制失败时才申请；不能时，它让模型不要传这个参数。
+全权（full access）让一条命令在同一个 Box 里解除普通工作区与网络限制。本机通常不加 Seatbelt；配置了显式 `DenyRead` 时仍用最小 profile 隐藏这些路径。模型在 `run_command` 里传 `sandbox_permissions: "require_escalated"`（默认 `use_default`）和一句 `justification`。这两个参数总在 schema 里，能不能用写在系统提示词的 `# ENVIRONMENT` 里：Box 能给全权时，它要求只在命令因沙箱的限制失败时才申请；不能时，它让模型不要传这个参数。
 
 | 情况 | 结果 |
 | --- | --- |
@@ -158,7 +219,7 @@
 
 通过后 `Prepared.Escalated` 为真、`Sandboxed` 为假，再进入权限判定：allow 规则不算数，`on-request`、`untrusted` 下一律问；escalate 规则命中或 `never` 档下直接以全权运行。`acceptForSession` 只覆盖同样申请全权的调用，选"总是允许"写入 escalate 规则，判定细节见[审批与权限](/zh/engine/permissions#全权)。
 
-批准后（`never` 下不经批准）`Command.FullAccess` 为真，不加 Seatbelt、不起代理，环境变量按[有完全访问的命令](#环境变量)给，结果带 `sandbox: "escalated: ran with full access, without the sandbox's limits"`。`Remote` 拒绝 `FullAccess`，报 `sandbox: this sandbox cannot give a command full access`。
+批准后（`never` 下不经批准）`Command.FullAccess` 为真，不用普通 Seatbelt 规则、不起代理，环境变量按[有完全访问的命令](#环境变量)给；显式 `DenyRead` 仍可让 Mac runner 使用最小 profile。结果带 `sandbox: "escalated: ran with full access, without the sandbox's limits"`。通用 `Remote` 默认拒绝 `FullAccess`；Cloudflare Box 在远端沙箱边界内实现了自己的全权行为，固定作业的 Mac driver 不能执行任意全权命令。
 
 ::: info 演进
 以前 Box 不能给全权时，`run_command` 的 schema 里没有 `sandbox_permissions` 和 `justification`，怎样申请全权写在工具描述里；全权运行的命令也只拿到白名单里的环境变量。现在工具的定义对所有会话都一样，随环境变化的说明挪进系统提示词的 `# ENVIRONMENT`；全权的命令拿到后端的环境，用 `HideEnv` 去掉密钥。
@@ -171,10 +232,10 @@
 ## 边界与已知问题
 
 - **只有 macOS。** 非 macOS 只能用 `full-access`，这时 `on-request` 下每条命令都要问。
-- **还没有云沙箱提供者。** `Machine` 的实现只在测试里，引擎和桌面端都没有接入哪家服务商。
+- **提供者能力不相同。** Cloudflare provider 支持远端命令、文件、流式进程和 PTY，并以远端沙箱为隔离边界；Mac workspace provider 的能力由 runner 的 `allowTerminal`、`allowHostAccess` 决定；Mac jobs driver 只开放预配置作业和只读文件。客户端应以 `Box` 报告的能力为准。
 - **读取几乎不设限，`.git/hooks` 可写。** Seatbelt 是 `(allow file-read*)` 加禁读路径，不在名单里的文件命令都能读，而且不问用户；写进钩子的代码会在用户之后运行 git 时执行，不受沙箱限制。
 - **`never` 档下全权不问，只有 deny 规则拦得住。**
-- **MCP 服务器以全权运行。** 用户的 stdio 服务器在第一个环境里启动，Box 能给全权时就以全权运行，不受 Seatbelt 限制，只少了 `HideEnv` 去掉的变量，见[权限与沙箱](/zh/engine/skills-mcp#权限与沙箱)。
+- **MCP 服务器以全权运行。** 用户的 stdio 服务器在第一个环境里启动，Box 能给全权时就以全权运行，不用普通工作区与网络规则，只少了 `HideEnv` 去掉的变量；Mac runner 显式配置的 `DenyRead` 仍可由最小 Seatbelt profile 保留，见[权限与沙箱](/zh/engine/skills-mcp#权限与沙箱)。
 - **删环境不删本机的文件夹。** `Local.Remove` 什么都不做，文件夹和里面的文件留在 `Dir/<用户>/<环境 ID>`。
 - **`web_fetch` 只看主机地址。** 走会话环境的 `Transport()`，不读 `Domains`，也不受域名名单约束。
 
@@ -185,6 +246,8 @@
 | ollupi | `pkg/sandbox/contract.go`、`remote.go` | `Box`、`Machine`、`Remote`、`ReadFile` |
 | ollupi | `pkg/sandbox/contract.go`、`sandbox/macrunner/`、`sandbox/cloudflare/` | 提供者契约和两个外部 runner 客户端 |
 | ollupi | `environment/environment.go` | `environment.Boxes`：按环境打开、共用、关闭 Box，记提供者的状态 |
+| ollupi | `sandbox/endpoints/`、`cmd/ollupi/sandboxes.go` | `deployment.sqlite`、旧配置迁移、endpoint 优先级与默认提供者选择 |
+| ollupi-sandbox-macos | `main.go`、`workspace.go` | Bearer 鉴权、TLS 监听、固定作业与受管工作区协议 |
 | ollupi-sandbox-macos | `sandbox/policy.go`、`paths.go`、`seatbelt.go` 与三个 `.sbpl` | macOS 执行策略、路径规范化和 Seatbelt 规则 |
 | ollupi-sandbox-macos | `sandbox/proxy.go`、`domains.go`、`system_proxy.go` | macOS 代理、域名规则和系统代理 |
 | ollupi-sandbox-macos | `sandbox/denials.go`、`process*.go`、`files_*.go`、`env.go` | 拒绝原因、运行与清理、文件操作和环境变量 |
