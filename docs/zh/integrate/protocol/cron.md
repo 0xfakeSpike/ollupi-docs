@@ -59,7 +59,7 @@ v0.12.1 里会话拒绝的那一次也计入 `runs`。`ebff4fb` 把到点处理�
 
 ## 方法
 
-定时任务总是可用，不需要宿主额外配置。协议的 `cron/*` 只查会话归属于调用方，不区分顶层会话和子 agent 会话；挡住子 agent 的是模型侧，八个子 agent 角色的提供方里没有 `cron`，见[定时任务](/zh/engine/cron#谁能建任务)。
+定时任务总是可用，不需要宿主额外配置。协议的 `cron/*` 只查会话归属于调用方，不区分顶层会话和子 agent 会话；挡住子 agent 的是模型侧，当前 `general-sub-agent`、`explore-sub-agent`、`verify-sub-agent` 三个角色的提供方里都没有 `cron`，见[定时任务](/zh/engine/cron#谁能建任务)。
 
 ### cron/list
 

@@ -23,11 +23,11 @@
 
 - **策略取最后一个非空的。** 会话没设就用工作区的，工作区没设就用用户的，用户也没设就用部署默认的。默认层总有策略（宿主不设时补成 `on-request`，设了读不懂的值时 `host.New` 直接失败），所以合并后总有策略。
 - **规则取并集。** deny 永远先判定，所以上面的层可以加规则，去不掉下面那几层的 deny。
-- **不属于工作区的会话**只有部署默认、用户、会话三层。
+- 当前每个会话都属于一个工作区；没有选择项目时使用所选环境的 scratch workspace，因此仍然有完整的工作区权限层。
 
 客户端读不到部署默认层，所以三层都没设策略时，它只能假定是 `on-request`，除非宿主另外告诉它。
 
-**子 agent 会话**建会话时把父会话的 `settings` 复制过来（`run/tools.go`），再叠上它这种子 agent 自己的一层。通用子 agent 明确去掉 `subagents`、`cron`、`hub` 三个提供方；浏览器、设计、前端子 agent 只用工作区、浏览器、读截断输出、技能、计划这几个提供方的工具；代码库、后端、写作子 agent 没有浏览器，研究子 agent 多一个 `web`。子 agent 会话能改自己的权限，`thread/updatePermissions` 跟普通会话走同一条路。
+**子 agent 会话**建会话时把父会话的 `settings` 复制过来（`run/tools.go`），再叠上角色自己的权限层。当前只有三种：`general-sub-agent` 可行动但没有 `subagents`、`cron`、`hub`；`explore-sub-agent` 只读搜集证据，可使用 workspace、Web 和浏览器等只读能力；`verify-sub-agent` 只读验收且没有 Web。子 agent 会话能改自己的权限，`thread/updatePermissions` 跟普通会话走同一条路。
 
 **用户的记忆开关**也作用在用户这一层：`settings/update` 把 `memory` 关掉后，这一层去掉 `memory` 提供方的工具，模型拿不到 `memory_search`，见[设置](/zh/integrate/protocol/settings)。
 
@@ -102,20 +102,20 @@ v0.12.1 的适中档放行声明只读的 MCP 工具。`6ecaaea` 不再采信 MC
 
 ### 总是允许
 
-一个不属于工作区的会话里，模型要运行 `echo hi`，审批请求带着建议规则：
+一个 scratch workspace 会话里，模型要运行 `echo hi`，审批请求带着建议规则：
 
 ```json
 ← {"jsonrpc":"2.0","id":1,"method":"item/toolCall/requestApproval","params":{"threadId":"eb2c51e5-…","turnId":"ace2d2da-…","itemId":"c1","approvalId":"a1","server":"workspace","tool":"run_command","arguments":{"program":"echo","args":["hi"]},"content":"echo hi","suggestedRules":["run_command(echo hi:*)"],"availableDecisions":["accept","acceptForSession","acceptAlways","decline"]}}
 → {"jsonrpc":"2.0","id":1,"result":{"decision":"acceptAlways"}}
 ```
 
-决定和规则在同一个事务里写下，所以随后的 `thread/changed` 已经带着新规则，`turn/changed` 和 `item/changed`（`approval.decision` 为 `acceptAlways`）跟在后面，三条的 `seq` 相同：
+决定和规则在同一个事务里写下。`thread/changed`、`turn/changed`、`item/changed`（`approval.decision` 为 `acceptAlways`）与 `workspace/changed` 共用同一个 `seq`；持久规则写进 scratch workspace，而不是会话设置：
 
 ```json
-← {"jsonrpc":"2.0","method":"thread/changed","params":{"threadId":"eb2c51e5-…","thread":{ … "settings":{"permissions":{"allow":["run_command(echo hi:*)"]}},"status":"active", … },"seq":20}}
+← {"jsonrpc":"2.0","method":"workspace/changed","params":{"workspace":{"id":"scratch-…","kind":"scratch", … ,"settings":{"permissions":{"allow":["run_command(echo hi:*)"]}}},"seq":20}}
 ```
 
-工作区里的会话做同样的事，规则写进工作区：先是这个会话的 `thread/changed`、`turn/changed`、`item/changed`，最后是 `workspace/changed`，工作区原有的 ask 规则还在：
+项目工作区里的会话做同样的事，规则也写进工作区；工作区原有的 ask 规则还在：
 
 ```json
 ← {"jsonrpc":"2.0","method":"workspace/changed","params":{"workspace":{"id":"4dc76ecd-…","name":"Demo", … ,"settings":{"permissions":{"allow":["run_command(git status:*)"],"ask":["run_command"]}}, … }}}
@@ -125,9 +125,8 @@ v0.12.1 的适中档放行声明只读的 MCP 工具。`6ecaaea` 不再采信 MC
 
 | 会话 | 写进 | 通知 |
 |---|---|---|
-| 在工作区里 | 工作区设置 | `workspace/changed` |
-| 不在工作区 | 会话设置 | `thread/changed` |
-| 子 agent | 按子会话自己：子会话在工作区里就写进那个工作区，否则写进子会话自己的设置，不写父会话 | 同上 |
+| 项目、scratch 或 hub 会话 | 当前工作区设置 | `workspace/changed` |
+| 子 agent | 子会话继承的当前工作区设置；不写父会话的 thread settings | `workspace/changed` |
 
 写入是把建议规则并进这一层原有的设置，策略和别的规则不动，已有的同一条规则不重复，校验和 `*/updatePermissions` 相同。用户层不会被"总是允许"写入。写入不合法时这个决定也不生效，客户端收到 `error` 通知，同一个审批请求重新发来。
 

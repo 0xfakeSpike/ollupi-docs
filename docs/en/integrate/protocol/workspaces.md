@@ -1,11 +1,22 @@
 # Workspaces and environments
 
-A project workspace identifies a GitHub repository. The environment determines where its session runs commands and reads or writes files. Each environment can clone the repository on first use and reuse its own checkout afterward.
+A repository project workspace identifies a GitHub repository. The environment determines where its session runs commands and reads or writes files. Each environment can clone the repository on first use and reuse its own checkout afterward. Every environment also owns one `scratch` workspace; the user's `hub` and legacy project folders without a repository link remain fixed to their saved environment.
 
 - Register a repository through `workspace/add` with `githubUrl`. An optional `path` imports an existing folder in the selected environment.
 - Use `workspace/linkRepository` to link an existing project without losing its folder or conversation history.
-- Use `thread/start` with `workspaceId` and `environmentId` to start a session in the selected environment. The session retains that environment.
+- Use `thread/start` with a repository `workspaceId` and any `environmentId` owned by the user to start a session in that environment. Fixed workspaces accept only their saved environment. Omitting `workspaceId` selects the chosen environment's scratch workspace; omitting the environment uses a saved import environment when present, otherwise the user's first environment. The session retains both IDs.
 - Use `workspace/resolve` with the same IDs to get the checkout path. Pass that environment to file, Git, and terminal operations as well.
 - Use `environment/list` to discover the available sandbox providers. An operator can see an endpoint and its token status when the provider exposes that metadata.
+- Browse and create folders with `environment/listFolders` and `environment/makeFolder`. List and preview project files with `workspace/listFiles`, `workspace/readFile`, and `workspace/statFile`; fetch complete image/PDF previews from the authenticated `/workspaces/{workspace}/files/{path...}` path.
+- Read and change Git state with `workspace/changes`, `diff`, `stage`, `unstage`, `discard`, and `commit`. Repository operations take the same optional `environmentId` as `workspace/resolve`.
+- Open, resize, and close a workspace shell with `terminal/open`, `terminal/resize`, and `terminal/close`; stream it through the authenticated `/terminals/{terminal}` WebSocket path.
+
+`WorkspaceKind` (`project`, `scratch`, or `hub`) describes returned rows; it is
+not an input to `workspace/add`, which registers a GitHub repository. A user's
+first environment cannot be deleted. Another environment can be deleted only
+when no thread selects it and no non-scratch workspace remains bound to it;
+its scratch workspace is removed together with the environment. Archived and
+child threads still count, as do archived fixed workspaces and repository
+projects that still retain an imported environment binding.
 
 See the [Chinese API reference](/zh/integrate/protocol/workspaces) for row types, notifications, and the remaining workspace and environment methods.

@@ -1,6 +1,6 @@
 # 运维
 
-这一页讲引擎上线之后的日常运维：怎样关闭、备份和升级，引擎自己不写日志时从哪里看它在做什么，出了问题怎样排查。
+这一页讲引擎上线之后的日常运维：怎样关闭、备份和升级，怎样结合稀疏的结构化日志、返回错误、会话日志与 feed 观察运行，以及出了问题怎样排查。
 
 ## 关闭、备份与升级
 
@@ -15,9 +15,9 @@
 
 顺序错了后果很具体：先关库，还在跑的运行写不进去，以错误结束；不等 `member.Run` 返回就退出进程，租约没放掉，备用要等它过期才接管。
 
-**备份。** 一个分片的用户数据在 `<Home>/data/store.sqlite`（WAL 模式，运行时同目录还有 `-wal` 和 `-shm`）和 `<Home>/attachments/`。要恢复整个部署，还要备份 `<Home>/data/deployment.sqlite`，分片目录库是另一份文件，也一起备份。要让备份反映同一次停机时的状态，停止相关进程后再复制。运行中单独备份一份库可用 `sqlite3` 的 `.backup`。不要对 store 用 `VACUUM` 做快照，因为它可能重编号 `items` 的 rowid，而全文索引靠 rowid 回读，见[持久化](/zh/engine/persistence)。
+**备份。** 一个分片的用户数据在 `<Home>/data/store.sqlite` 和 `<Home>/attachments/`；部署的模型 provider、limits、明文 API key，以及独立 launcher 保存的 sandbox endpoint token 在 `<Home>/data/deployment.sqlite`。部署库必须保持普通文件且权限不宽于 `0600`。要恢复一致状态，应把两库和附件作为一组，在停止相关进程后复制；运行中分别做 `sqlite3 .backup` 不能保证跨两个 WAL 数据库是同一目录 revision。分片目录库是另一份文件，也要备份。
 
-**升级。** 打开库时按 `PRAGMA user_version` 逐级迁移（`store/sqlite/migrations`，目录库是 `catalog/migrations`），只往前走，没有回滚。库版本高于程序知道的步数时打开直接失败：
+**升级。** `store.sqlite` 打开时按 `PRAGMA user_version` 执行 `store/sqlite/migrations` 的编号步骤，只往前走，没有回滚；`deployment.sqlite` 用自己的 `deployment_migrations` 标记部署配置迁移。main 库版本高于程序知道的步数时打开直接失败：
 
 ```
 store: /srv/ollupi/data/store.sqlite: the database is at schema version 3, from a newer version of this program; this one knows up to 2
@@ -31,7 +31,7 @@ v0.16.0 把引擎重建为以对话日志为中心，库换成 `data/store.sqlit
 
 ## 日志
 
-引擎不写日志：整个代码里没有 `slog`，格式、级别、输出位置都不归引擎管。引擎把发生的事交给宿主的途径有三条：
+引擎没有完整运行日志或内置指标，但会把少数后台恢复失败写到 Go 默认 `slog`，例如模型目录变更无法 dial、旧 pending upload 清理失败、用量补写失败。格式、级别和输出位置由宿主配置默认 logger。其余信号有三条：
 
 - **返回的错误。** `host.New`、`h.Run`、`h.Gateway.Serve`、`member.Run` 的错误都要由宿主记下。`h.Run` 返回非 nil 多半是读写库失败，`member.Run` 返回 `store: a later holder of the shard writes to it now` 是失去了租约；这两种都该让进程退出、由守护重启，并报警。
 - **库里的记录。** 一轮失败的原因写在它的 `TurnEnded` 里，模型调用失败写成一个 `error` 条目，被切断的工具调用写在它的结果里。它们和对话一起存着，客户端也看得到。
@@ -40,14 +40,14 @@ v0.16.0 把引擎重建为以对话日志为中心，库换成 `data/store.sqlit
 模型请求失败的错误不带服务商的响应正文，只留 HTTP 状态码（`pkg/llm/connection.go` 的 `safeRequestError`），所以失败原因可以交给运维看，不会带出对话内容。
 
 ::: info 演进
-v0.16.0 之前引擎往 `log/slog` 的默认 logger 写 `turn started`、`model call`、`shard lost` 等日志。`bb13d13`（v0.16.0）去掉了全部日志：只记日志、别无处理的错误改为忽略（释放租约、删附件、记一次定时任务等），被接住的 panic 不再留痕。
+v0.16.0 之前引擎往 `log/slog` 写大量步骤日志；`bb13d13` 删除了那套逐步日志。当前只在少数不能通过调用方或会话表达的后台错误上重新使用 `slog`，不要把它当完整 trace。
 :::
 
 ## 监控
 
 引擎没有指标接口，路线图第 4 项计划补上，见[路线图](/zh/roadmap)。在那之前能用的信号有三种。
 
-**feed。** `h.Store.Feed().SubscribeAll(fn)` 收到每一次提交的事件（`store.Event`）：`Change.Entries` 是这次追加的日志条目，`Change.Header` 是会话的最新状态。回调在提交的那个 goroutine 里同步执行，只能做很快的事，比如加计数器，不能做网络请求，也不能阻塞。按条目类型计数：
+**feed。** `h.Store.Feed().SubscribeAll(fn)` 收到每一次提交的事件（`store.Event`）：`Change.Entries` 是这次追加的日志条目，`Change.Header` 是会话的最新状态。回调由 feed 的单一 dispatcher 串行执行，不在写事务 goroutine 上；但慢回调会阻塞所有后续事件，并延迟正在等待本批通知完成的 `Update`。回调只做快速、无阻塞的计数或入队：
 
 ```go
 type counters struct {
@@ -98,7 +98,7 @@ func (t timed) Chat(ctx context.Context, req llm.ChatRequest, onDelta func(llm.D
 }
 ```
 
-`Connections` 里放 `timed{Client: llm.NewOpenAI(...), observe: ...}`，配了 `ClientFor` 的话它返回的客户端也包上。内置客户端在 `Chat` 里先排队拿并发名额、再发请求、失败时重试，所以量到的时长包括排队和重试。这两段代码对着 v0.17.1 编译过。
+在 `host.Config.Dial` 外包一层：先按 provider/model 构造客户端，再返回 `timed{Client: client, observe: ...}`。使用 `ClientFor` 时，它返回的每用户客户端也要包上。内置客户端在 `Chat` 里先拿该 provider/model 的并发名额、再发请求并重试，所以量到的时长包括排队和重试。
 
 **库。** 调度状态全在库里，可以直接查。只读打开，不要在运行中的库上写：
 
@@ -109,7 +109,7 @@ sqlite3 "file:/srv/ollupi/data/store.sqlite?mode=ro"
 进程在运行时有 `-wal` 和 `-shm` 文件，这样打开没问题；进程停了、这两个文件不在时，`mode=ro` 打不开 WAL 模式的库（`unable to open database file`），这时查一份拷贝。
 
 ```sql
--- 顶层会话的状态：idle、active、waitingOnApproval、waitingOnUserInput（含子会话的等待）
+-- 顶层会话的状态：idle、active、waitingOnApproval、waitingOnUserInput、waitingOnClient
 SELECT status, count(*) FROM threads WHERE parent_id IS NULL GROUP BY status;
 
 -- 可运行的会话（在槽位里跑的，加上等槽位的），按用户
@@ -119,9 +119,9 @@ SELECT user_id, count(*) FROM threads WHERE runnable_since IS NOT NULL GROUP BY 
 SELECT id, user_id, parent_id IS NOT NULL AS subagent, runnable_since FROM threads
 WHERE runnable_since IS NOT NULL ORDER BY parent_id IS NOT NULL, runnable_since LIMIT 20;
 
--- 自己在等审批或回答的会话，按用户
+-- 自己在等审批、用户回答或客户端设备的会话，按用户
 SELECT user_id, own_status, count(*) FROM threads
-WHERE own_status IN ('waitingOnApproval', 'waitingOnUserInput') GROUP BY user_id, own_status;
+WHERE own_status IN ('waitingOnApproval', 'waitingOnUserInput', 'waitingOnClient') GROUP BY user_id, own_status;
 
 -- 最近失败的轮次和原因
 SELECT thread_id, id, json_extract(body, '$.Ended.Reason'), json_extract(body, '$.Ended.At') FROM turns
@@ -146,11 +146,11 @@ FROM shards;
 SELECT shard_id, count(*) FROM placements GROUP BY shard_id;
 ```
 
-这些查询在 v0.17.1 建的库上跑过。表结构见[持久化](/zh/engine/persistence)，表名和列名会随迁移变。哪个容量上限在卡，见[容量规划与限流](/zh/integrate/capacity#判断哪个上限在卡)。
+这些查询对应 v0.35.14 的 schema；表名和列名会随 migration 变化。哪个容量上限在卡，见[容量规划与限流](/zh/integrate/capacity#判断哪个上限在卡)。
 
 ## 故障排查
 
-启动阶段的报错（名字、沙箱、权限、模型、技能目录、网关令牌）列在[把引擎嵌进服务](/zh/integrate/embed#启动校验与常见错误)，这里不重复。
+启动阶段的报错（名字、外部 sandbox provider、权限、SQLite、模型目录 dial、网关认证）列在[把引擎嵌进服务](/zh/integrate/embed#启动校验与常见错误)，这里不重复。
 
 | 现象 | 原因 | 处理 |
 |---|---|---|

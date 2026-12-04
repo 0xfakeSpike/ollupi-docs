@@ -1,6 +1,6 @@
 # 持久化与崩溃恢复
 
-每个会话存成一份只追加的日志：记录写下后不再修改，轮次、条目、会话在等什么、能不能运行，都由日志折叠得出。日志和折叠结果在一个 SQLite 库里，一个库就是一个分片。每一步先追加进日志再执行，进程任何时刻退出，重启读日志就知道做到哪了。调度见[执行模型](/zh/engine/execution)。
+每个会话存成一份只追加的日志：记录写下后不再修改，轮次、条目、会话在等什么、能不能运行，都由日志折叠得出。用户与运行状态在 `data/store.sqlite`；模型 provider、凭据和能力目录在附加的 `data/deployment.sqlite`。独立 launcher 还把保存的 Cloudflare/Mac endpoint 凭据放在这个私有部署库里，但它们不走会话 feed。每一步先追加进日志再执行，进程任何时刻退出，重启读日志就知道做到哪了。调度见[执行模型](/zh/engine/execution)。
 
 ## 为什么这样设计
 
@@ -11,7 +11,7 @@
 - **恢复不是另一条路径。** 运行开始时关掉上次已开始却没结果的调用，然后照常走；崩溃、关闭、[租约接管](/zh/engine/sharding#启动和接管)都走这一条。
 - **表结构按编号 migration 升级**，能改列、重建表、迁移数据。见[设计决策 17](/zh/reference/decisions#_17-编号-migration)。
 
-代价：每步都写库，一次追加要写日志、物化行和会话头部；所有读写排在一条连接上；开始后进程退出的调用和任务不自动重做；日志和用量行只增不减。数字见[性能基准](/zh/benchmarks/#容量)。
+代价：每步都写库，一次追加要写日志、物化行和会话头部；所有写排在一个 writer 上，长写会拖住后续写；开始后进程退出的调用和任务不自动重做；日志和用量行只增不减。普通快照读走四连接只读池，不再和进程内 writer 共用一条连接。
 
 ::: info 演进
 早期条目是 `items` 里原地更新的行，崩溃后分不清没跑过和跑到一半。v0.16.0 把引擎重建为以日志为中心（`conversation`、`store`、`store/sqlite`），`ToolStarted` 把两种情况分开；表结构也从 gorm 的 `AutoMigrate` 换成编号的 SQL 步骤。
@@ -19,7 +19,7 @@
 
 ## 对话日志
 
-一条记录是 `conversation.Entry`：`Seq`（会话内位置，由 `Tx.Append` 分配）、`Turn`、`Item`（属于轮次本身的为空）、`At`（UTC）、`Body`。`Body` 是下表二十一种之一，类型名与 `EntryKind` 只差首字母大小写：
+一条记录是 `conversation.Entry`：`Seq`（会话内位置，由 `Tx.Append` 分配）、`Turn`、`Item`（属于轮次本身的为空）、`At`（UTC）、`Body`。`Body` 是下表二十三种之一，类型名与 `EntryKind` 只差首字母大小写：
 
 | `EntryKind` | 含义 |
 |---|---|
@@ -32,13 +32,14 @@
 | `toolCall` | 调用：参数、注解、冻结的 `Prepared` |
 | `approvalAsked`、`decided` | 要审批的原因与建议规则；审批决定和决定者 |
 | `toolStarted`、`inputAsked`、`answered` | 开始执行；工具提问；回答或跳过提问 |
+| `clientAsked`、`clientDescribed` | 等客户端设备描述或运行工具；客户端返回的权限描述 |
 | `toolResult` | 结果、错误，或被拒绝 |
 | `childLaunched`、`childReported` | 启动了子 agent 会话；它的报告回到轮次 |
 | `taskLaunched`、`taskReported` | 交给后台任务（`Task` 是 `tasks` 行 id）；结果回到轮次 |
 | `compacted` | 压缩：摘要和覆盖位置 `Through` |
 | `recalled`、`notice` | 这一轮召回的记忆；运行时告诉模型的话 |
 
-记录不修改、不单独删除，会话删除时整份日志一起删。`conversation.View` 是折叠结果：`Active` 是第一个未结束的轮次，`Queued` 是它后面的，`Waiting` 是它等审批、回答还是报告，`Runnable` 是它什么都不等，`Status` 是会话自己的状态，`RollUp` 再加上子 agent 对用户的等待（审批优先）。`agent.Next` 读它决定下一步；运行每一步读物化的三张表（`Reader.View`），不重新折叠 `entries`。
+记录不修改、不单独删除，会话删除时整份日志一起删。`conversation.View` 是折叠结果：`Active` 是第一个未结束的轮次，`Queued` 是它后面的，`Waiting` 是它等审批、用户回答、客户端设备还是报告，`Runnable` 是它什么都不等，`Status` 是会话自己的状态。`RollUp` 只把子 agent 的审批和用户回答等待汇总到父会话（审批优先），不会汇总设备等待。`agent.Next` 读它决定下一步；运行每一步读物化的三张表（`Reader.View`），不重新折叠 `entries`。
 
 ## 条目
 
@@ -65,7 +66,9 @@
 
 ## feed 与 seq
 
-两种序号：每个会话的 `Seq`（`threads.head` 最新，条目 `seq`、`updated`、分页 `beforeSeq` 用它）；整个分片的提交计数在 `feed` 表，有事件的事务提交前加一，本次事件都带它。事件是 `Change`（会话的记录、折叠后的条目与轮次、会话头部，或已删除）、`Owned`（设置、工作区、执行环境、MCP、定时任务、待办、记忆的新值或删除）、`Delta`（流式增量，不落库、不带序号）。`Subscribe(user, fn)` 给网关连接，`SubscribeAll(fn)` 给调度器、记忆提取和用量记录。feed 只在内存里，错过的不重发：客户端连上后读一次会话，`thread/read` 和 `thread/resume` 返回读取时的提交序号，之后按它判断新旧，见[会话协议](/zh/integrate/protocol/threads)。
+两种序号：每个会话的 `Seq`（`threads.head` 最新，条目 `seq`、`updated`、分页 `beforeSeq` 用它）；整个分片的提交计数在 `feed` 表，有事件的事务提交前加一，本次事件都带它。事件是 `Change`（会话）、`Owned`（设置、工作区、环境、模型目录等）和 `Delta`（流式增量，不落库、不带提交序号）。
+
+`Feed.Publish` 把事件批次放进容量 1024 的队列，一个专用 dispatcher 按入队顺序串行调用 `Subscribe`/`SubscribeAll` 的回调。写事务已经提交才入队；`Update` 要等本批回调结束后才返回，但 writer 可在批次入队后处理下一项写。提交批次按串行 writer 的顺序交付，不会在订阅者处倒序。回调不在提交 goroutine 上，仍必须很快：慢回调会挡住所有后续 feed 事件。feed 只在内存里，错过的不重发。
 
 ## 先落库再执行
 
@@ -92,11 +95,13 @@
 
 ## SQLite 配置
 
-库文件在 `<home>/data/store.sqlite`，目录以 `0755` 创建；打开由 `pkg/sqlitedb` 负责，store 和分片目录库共用，驱动是 `gorm.io/driver/sqlite`（`mattn/go-sqlite3`）。DSN 设 `_journal_mode=WAL`、`_busy_timeout=5000` 毫秒、`_foreign_keys=on`、`_txlock=immediate`（每个事务一开始就拿写锁，多进程共用的目录库需要它）；连接池 `SetMaxOpenConns(1)`，时间取 UTC。一条连接让进程内访问串行。构建必须带 `-tags sqlite_fts5`，`store/sqlite/fts5.go` 在没有标签时引用不存在的符号，让编译失败。
+`sqlite.Open` 先准备 `<home>/data/deployment.sqlite`：数据目录以 `0700` 创建，新文件 `0600`，已有文件必须是普通文件且 group/other 没有任何权限。随后 writer 打开 `store.sqlite` 并在每条连接上把部署库 attach 为 `deployment`；reader pool 以只读方式 attach 同一文件。
+
+两个库都用 WAL、`_busy_timeout=5000`、外键和 UTC 时间。writer 是一条 `_txlock=immediate` 连接，由写 goroutine 串行使用；reader 是四条 `_query_only=on`、`_txlock=deferred` 连接。`deployment.catalog_revision` 与 main 的 witness 保证跨两个 WAL 文件读到同一版目录；遇到 `store.ErrCatalogSnapshot` 时 `App` 重试目录快照。构建必须带 `-tags sqlite_fts5`。
 
 ## 表和关系
 
-`entries` 是日志，`turns`、`items`、`responses` 和 `threads` 的状态列是它的物化。外键：`threads.user_id`、`tasks.user_id` 是 `RESTRICT`（引擎没有删除用户的操作）；`threads.workspace_id`、`threads.environment_id`、`workspaces.environment_id` 也是 `RESTRICT`（工作区只归档，执行环境里没有会话和工作区才能删，预先由 `EnvironmentInUse` 报错）；`entries`、`turns`、`items`、`responses`、`cron_jobs`、`tasks`、`todos` 和 `threads.parent_id` 是 `CASCADE`，删会话会带走日志、物化行、定时任务、任务行和子会话；其余指向 `users` 的表也是 `CASCADE`；`usage` 没有外键。
+`entries` 是日志，`turns`、`items`、`responses` 和 `threads` 的状态列是它的物化。`threads.environment_id` 固定一条会话实际使用的环境。`workspaces.environment_id` 可空：GitHub repository project 不绑定环境；scratch、hub 和尚未迁移的导入目录仍绑定环境。`workspace_repositories` 把项目 ID 关联到规范化 GitHub URL。删会话会级联日志、投影、任务与子会话；`usage` 没有指向会话的外键。
 
 | 表 | 主键与列 |
 |---|---|
@@ -106,17 +111,19 @@
 | `items` | `(thread_id, id)`：`turn_id`、`seq`、`updated`、`kind`、`status`、`at`、`text`（只有消息写）、`body` |
 | `responses` | `(thread_id, id)`：每次回答一行，客户端分页不读它 |
 | `tasks` | `id`：后台调用，`user_id`、`thread_id`、`turn_id`、`item_id`、`call`、`created_at`、`started_at` |
-| `usage` | `id`（`<会话>:<seq>`）：`user_id`、`workspace_id`、`turn_id`、`item_id`、`at`、`source`、`model`、四个 token 列 |
+| `usage` | `id`（`<会话>:<seq>`）：`user_id`、`workspace_id`、`turn_id`、`item_id`、`at`、`source`、`provider`、`model`、四个 token 列 |
 | `todos` | `(user_id, id)`：`title`、`workspace_id`、`thread_id`、`status`、`notes`、`result`、`created_at`、`updated_at`、`ended_at` |
+| `workspace_repositories` | `workspace_id` → `github_url`；同一用户只能保留一个该 repository 的活跃 workspace |
+| `skills`、`skill_roles`、`skill_files` | 每用户技能 package、分配的角色与资源文件 |
 | `items_search` | 虚拟表：FTS5 外部内容表，`trigram` 分词，内容来自 `items.text`，两个触发器维护；`items` 重建或 `VACUUM` 后 rowid 错位，必须重建，见[搜索](/zh/engine/search) |
 
-单用户网关的 `users` 是 `default`，`Tx.EnsureUser` 不存在时一起建 `settings`（脱敏开、随机密钥、记忆开）和第一个执行环境（宿主 `host.Config.Sandbox` 那个提供者的，名字取提供者的 `Name()`）。`settings` 有 `redaction`、`redaction_key`、`memory`、`learn`、`permissions`；`environments` 有 `provider`、`config`、`state`（提供者留下的状态，客户端看不到）；`workspaces` 有 `environment_id`，`(user_id, environment_id, root)` 唯一，有 `settings`、`instructions`、`providers`、`kind`、`archived_at`（见[工作区](/zh/engine/workspace)）；`cron_jobs`、`memories`、`memory_state`、`mcp_servers` 见[定时任务](/zh/engine/cron)、[记忆](/zh/engine/memory)。`feed`、`shard_epoch` 各一行。
+`Tx.EnsureUser` 按认证返回的 user ID 创建用户、`settings` 和第一个执行环境。`settings` 还保存新会话默认 `model` 与记忆学习的 `learn_model`。`environments` 保存 `provider`、`config`、`state`；`workspaces` 保存可空的 `environment_id`、导入期 `root`、`settings`、`instructions`、`providers`、`kind`、`archived_at`。main 里的 `catalog_revision` 是跨库快照 witness；实际 `providers`、`provider_models` 和 API key 在 `deployment.sqlite`。`ollupi serve` 使用的 `sandbox_endpoints` 也在部署库中，由 launcher 启动时读取，不属于 `store.Tx` 管理的目录事件。
 
 索引：`threads_user_list`（`user_id, updated_at DESC, created_at DESC, id DESC`，只收顶层会话）、`threads_workspace`、`threads_environment`、`threads_parent`、`threads_runnable`、`turns_open`、`turns_ended`、`turns_cron_job`、`items_thread_seq`、`items_calls`（按 `json_extract(body, '$.Call.Tool')` 和 `thread_id`，只收 `toolCall`）、`responses_thread_seq`、`cron_jobs_due`、`memories_topic`、`tasks_queue`、`tasks_thread`、`usage_at`、`usage_user_at`、`entries_model_responded`（只收 `modelResponded`）、`todos_status`、`todos_thread`。
 
 ## 用量与待办
 
-**`usage`** 每行来自一条 `modelResponded`，由 `usage.Recorder` 在后台补，写日志的路径不写它。`Recorder` 用 `SubscribeAll` 听 feed，只对含 `ModelResponded` 的提交记下会话，一次最多 256 个，满了置 `stale`、下一轮全库扫；`MissingUsage` 用 `LEFT JOIN usage` 找还没有行的条目，每次 256 条；`PutUsage` 是 `INSERT … ON CONFLICT(id) DO NOTHING`；写失败把会话放回队列、30 秒后重试。`source` 是 `response` 或 `compaction`。行从不删除，删会话后仍在并计入总量。`usage/query` 按天（带 `OffsetMinutes`）、工作区或模型汇总四个 token 列，见[用量协议](/zh/integrate/protocol/usage)。
+**`usage`** 每行来自一条 `modelResponded`，由 `usage.Recorder` 在后台补，写日志的路径不写它。`Recorder` 用 `SubscribeAll` 听 feed，只对含 `ModelResponded` 的提交记下会话，一次最多 256 个，满了置 `stale`、下一轮全库扫；`MissingUsage` 用 `LEFT JOIN usage` 找还没有行的条目，每次 256 条；`PutUsage` 是 `INSERT … ON CONFLICT(id) DO NOTHING`；写失败把会话放回队列、30 秒后重试。`source` 是 `response` 或 `compaction`。行从不删除，删会话后仍在并计入总量。`usage/query` 可按天（带 `OffsetMinutes`）、工作区、provider、provider/model connection 或模型汇总四个 token 列，见[用量协议](/zh/integrate/protocol/usage)。
 
 **`todos`** 的 `AddTodo` 取该用户最大 id 加一；标题最多 200 字、备注 2000、结果 500，校验失败包 `app.ErrInvalidTodo`。进入 `done` 或 `dropped` 写 `ended_at`，离开时清空；关联会话把 `workspace_id` 设成该会话的工作区，不改状态。协议有 `todo/list`、`todo/add`、`todo/update`，通知 `todo/changed`，列表按 `ended_at IS NULL DESC, ended_at DESC, id` 排序、未结束的在前；四个状态见[待办协议](/zh/integrate/protocol/todos)，它在中枢里怎么用见[中枢](/zh/engine/hub)。hub 工作区先前的 `TODO.md` 与 `done/<年-月>.md` 由 `app.importTodos` 每进程每用户导入一次：表里已有待办就不导入，读文件上限 1 MiB、超时 1 分钟，读不出的行跳过，导入后把 `TODO.md` 改名为 `TODO.md.imported-<日期>`。
 
@@ -140,19 +147,26 @@
 | 0012 | `0012_todos.sql` | 重建 `todos`（`ended_at`）和两个索引 |
 | 0013 | `0013_thread_list_index.sql` | 重建 `threads_user_list`，只收顶层会话 |
 | 0014 | `0014_drop_delegate_threads.sql` | 删 delegate 会话及其日志、物化行、任务、定时任务；交给它们的待办解绑并回到 `open` |
+| 0015–0018 | presence、usage provider、settings models、workspace moves | 加在线统计、provider 维度、`model`/`learn_model` 与可恢复的目录搬家 |
+| 0019–0020 | skills、user skills | 技能 package、角色、资源文件改为每用户持久化 |
+| 0021–0023 | catalog、user names、environment sandboxes | 引入部署模型目录、用户显示名和 provider 驱动环境 |
+| 0024–0029 | scratch、todo parents、subagent roles/launches、general skills、presence | 补临时工作区、待办层级、三种子 agent 的角色迁移与 presence 调整 |
+| 0030 | `0030_workspace_github_url.sql` | 建 `workspace_repositories` |
+| 0031 | `0031_repository_workspaces.sql` | repository workspace 可跨环境；`threads.environment_id` 固定每条会话实际环境 |
+| 0032 | `0032_deployment_catalog.sql` | 从 main 删除旧模型表，留下目录 revision witness；目录本体移到 `deployment.sqlite` |
 
-`sqlite.Open` 打开用户库 `data/store.sqlite` 和保存共享模型目录的 `data/deployment.sqlite`。v0.16.0 之前的 `data/ollupi.sqlite` 仍需要先用支持该旧版格式的引擎导入。
+当前 main schema 是 32。`sqlite.Open` 打开用户库 `data/store.sqlite` 并附加部署目录 `data/deployment.sqlite`；部署库有自己的 `deployment_migrations`。v0.16.0 之前的 `data/ollupi.sqlite` 仍需要先用支持该旧版格式的引擎导入。
 
 ## 附件存储
 
-附件不进数据库。`UserMessage.Attachments` 只记类型、名字、MIME、大小、图片尺寸、token 估算和键，文件在 `<home>/attachments`，由 `blob.Dir` 读写。键是 `<会话 id>/<附件 id>.<扩展名>`，必须是 `filepath.IsLocal` 的相对路径；`Put` 以 `O_EXCL` 新建、不覆盖，目录 `0700`、文件 `0600`。`app.Send` 和 `app.Steer` 先存文件再提交消息，提交失败就删掉；删会话时事务提交后 `DeletePrefix`，删不掉返回 `the conversation is deleted, but not its attachments`。大小和类型限制见[扩展点](/zh/integrate/extend)。
+附件不进数据库。`UserMessage.Attachments` 只记元数据和键，文件在 `<home>/attachments`，键是 `<会话 id>/<附件 id>.<扩展名>`，目录 `0700`、文件 `0600`。客户端文件先经认证的 `POST /uploads` 写成 `uploads/<user>/<id>`，内存里保留最多一小时的 pending id；一条消息用 `{type:"upload", uploadId}` 取走一次并移入会话前缀。重启时 pending 映射消失，`Host.New` 清理上次留下的 `uploads/`。`workspaceFile` 则从指定工作区当前环境的 checkout 读取。消息提交失败会删新附件；删会话后按前缀删除。已提交附件由认证的 `GET /attachments/{thread}/{attachment}` 读取。
 
 ## 边界与已知问题
 
-- **写放大和单连接。** 每一步都写库，一次追加要写日志、物化行和会话头部，所有读写排一条连接；活跃会话一多，一轮就慢在等连接，见[性能基准](/zh/benchmarks/#容量)。
+- **写放大和单 writer。** 每一步都写日志、物化行和会话头部；写事务全部串行。四连接只读池降低了读写互相排队，但不能并行两次写。
 - **`entries` 只写不读。** 读视图走物化的三张表，没有代码从 `entries` 重新折叠；物化与日志一致靠同一事务里同一次 `Apply` 保证，没有校验。
 - **被切断的调用和任务不自动重做**，只报“可能已部分或全部生效”；**流式文本会丢**，已推给界面的增量没落库。
-- **feed 不持久化**：断开期间的事件不重发；几乎同时提交的两个事务，事件到达订阅者的先后不一定与提交序号一致，客户端按 `seq` 判断新旧。
+- **feed 不持久化**：断开期间的事件不重发。提交批次按 writer/dispatcher 顺序交付；客户端仍用 `seq` 把读快照与实时通知对齐。
 - **行只增不减**：日志留到会话删除；`usage` 连会话删除后都留着，没有保留期。
 - **migration 只能往前走**，被新版本升级过的库旧版本拒绝打开；它在 `sqlite.Open` 里执行，早于拿分片租约，见[分片与租约](/zh/engine/sharding#边界与已知问题)。
 - **附件和消息不同事务**：文件先存、消息后提交，中间退出会留下无人引用的文件，直到会话删除才清掉。
@@ -166,8 +180,9 @@
 | ollupi | `store/sqlite/sqlite.go`、`conversations.go` | 打开库、`Update`、`Read`、`Fence`；`Append`、物化、提交序号、分页、任务行 |
 | ollupi | `store/sqlite/owned.go` | 用户、设置、工作区、执行环境、MCP、定时任务、待办、搜索 |
 | ollupi | `store/sqlite/usage.go`、`memories.go` | `MissingUsage`、`UsageBuckets`、`PutUsage`；记忆与提炼进度 |
-| ollupi | `store/sqlite/migrations/`、`pkg/sqlitedb/sqlitedb.go` | 十四个编号 migration；打开 SQLite 并执行 |
+| ollupi | `store/sqlite/migrations/`、`pkg/sqlitedb/sqlitedb.go` | 三十二个 main migration；writer、只读 pool 与 attach |
+| ollupi | `store/sqlite/deployment.go`、`catalog.go` | 私有部署库、目录 revision 与模型 provider |
 | ollupi | `usage/usage.go`、`app/todos.go`、`app/todos_import.go` | `Recorder`；待办读写与旧文件导入 |
 | ollupi | `run/run.go`、`run/tools.go`、`run/end.go` | `closeStranded`、`launchTask`、`Runner.Task`、`ReportTask`、轮次结束 |
 | ollupi | `schedule/schedule.go`、`host/host.go` | 轮次与后台任务的队列、槽位、时限 |
-| ollupi | `blob/blob.go`、`app/attachments.go` | 附件文件与存读删 |
+| ollupi | `blob/blob.go`、`app/attachments.go`、`app/uploads.go`、`gateway/attachments.go` | 附件、pending upload 与 HTTP 路径 |

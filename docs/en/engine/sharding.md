@@ -17,3 +17,11 @@ The full page covers:
 - Per-user slot limits
 - Per-user resources
 - Limits and known issues
+
+Model availability is deployment-wide: providers, credentials, limits and
+clients come from the catalog in `deployment.sqlite`, while each user's
+`settings.model` and `settings.learnModel` choose among that same catalog.
+`host.Config.ClientFor` is only an optional embedding hook for routing a
+user's call through another client; without it, users share the catalog's
+per-provider/model client and concurrency limit. Sandboxes are instead owned
+per user and environment.

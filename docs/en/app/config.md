@@ -1,5 +1,14 @@
 # Configuration and data
 
-::: info Not translated yet
-The Chinese documentation is being finished first; English pages are written from it afterwards. Read this page [in Chinese](/zh/app/config).
-:::
+Local runtime data defaults to `~/.ollupi` (`OLLUPI_HOME` changes it):
+
+- `data/store.sqlite`: identities and user/runtime data;
+- `data/deployment.sqlite`: shared models, API keys and Sandbox endpoints;
+- `attachments/`: message attachments;
+- `users/`: managed environment directories and repository checkouts.
+
+Electron device data is separate under `~/Library/Application Support/Ollupi`, including `settings.sqlite` for the server list and credentials, browser permissions/history/bookmarks, the persistent browser partition, and update staging. These files do not move when `OLLUPI_HOME` changes.
+
+Model API keys and Sandbox tokens are plaintext in the private deployment database. Desktop's managed runner denies reads of the Ollupi `data` directory, but filesystem permissions and trusted operator access remain part of the security boundary. Back up both SQLite databases and attachments with Ollupi stopped.
+
+When connected to a remote Ollupi, its databases and Sandbox providers are authoritative. Desktop still keeps only its connection credentials and local browser/device state.

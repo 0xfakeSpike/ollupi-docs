@@ -1,6 +1,6 @@
 # 配置的实现
 
-模型目录、身份和用户设置由 Ollupi 存储，经网关读写。Desktop 主进程保存它管理的连接和本机 Cloudflare 配置。用户怎么用，见[配置与数据](/zh/app/config)。
+模型目录、身份和用户设置由 Ollupi 存储。Desktop 主进程在 Electron 数据库保存服务器连接；本机 Mac 与 Cloudflare Sandbox endpoint 则按 Ollupi 的共享 schema 写入 `deployment.sqlite`。用户怎么用，见[配置与数据](/zh/app/config)。
 
 | 在哪 | 放什么 | 谁改 |
 |---|---|---|
@@ -8,12 +8,12 @@
 | 引擎 store 的 `users` 表 | 有哪些身份和它们的名字 | 运营者经网关 `user/create`、`user/update`；普通连接只能给自己改名 |
 | 引擎 store 里每个用户的数据 | 新会话默认的模型、学记忆的模型、权限、MCP 服务器、技能、记忆开关 | 这个身份自己，经网关改，马上生效 |
 | `host` 包里的常量 | 名字 `ollupi`，引擎默认的系统提示、全部工具、引擎默认的 32 个槽位（slot） | 改代码 |
-| Desktop 的 `userData/settings.sqlite` | 服务器列表、当前服务器和所选身份 | Desktop 主进程 |
+| Desktop 的 `userData/settings.sqlite` | 服务器列表、当前服务器、远端凭据和 device id | Desktop 主进程 |
 | Ollupi 的 `data/deployment.sqlite` 中的 `sandbox_endpoints` 表 | Cloudflare 和 Mac Sandbox 的 URL、明文 token、根目录，文件权限为 `0600` | Desktop 的「Sandbox 服务」或独立部署的沙箱配置 |
 
 ## 为什么这样设计
 
-模型目录和密钥归部署的运营者，所有用户共用。部署配置保存在 `deployment.sqlite`，身份和模型选择保存在 `store.sqlite`。桌面端和服务器部署都经网关读写。改目录不需要重启后端。
+模型目录和密钥归部署的运营者，所有用户共用。部署配置保存在 `deployment.sqlite`，身份和模型选择保存在 `store.sqlite`。模型目录经网关读写；Desktop 管理的 Sandbox 服务可由主进程直接按同一 SQLite schema 保存。改模型目录不需要重启 Ollupi，改本机 Mac runner 设置下次启动生效，改本机 Cloudflare endpoint 会重启 Desktop 管理的 Ollupi。
 
 
 ## 模型目录
@@ -105,7 +105,8 @@ Ollupi 启动时要两个密钥，`OLLUPI_GATEWAY_TOKEN` 和 `OLLUPI_OPERATOR_TO
 | 项目 | 路径 | 职责 |
 | --- | --- | --- |
 | Desktop | `apps/desktop/src/main/backend/servers.ts` | 连接设置、所选服务器和身份 |
-| Desktop | `apps/desktop/src/main/backend/cloudflare.ts` | 保存 Cloudflare URL 和加密 token |
+| Desktop | `apps/desktop/src/main/backend/sandboxEndpoints.ts` | `deployment.sqlite` 的 endpoint、权限检查与旧库迁移 |
+| Desktop | `apps/desktop/src/main/backend/cloudflare.ts` | 保存 Cloudflare URL、明文 token 与基目录；迁移旧的加密记录 |
 | Desktop | `apps/desktop/src/main/backend/skills.ts` | 读取所选技能文件夹 |
 | Desktop | `packages/protocol/scripts/generate.mjs` | 生成网关类型 |
 | Ollupi | `auth/auth.go`、`gateway/owned.go` | 身份认证和运营者权限 |

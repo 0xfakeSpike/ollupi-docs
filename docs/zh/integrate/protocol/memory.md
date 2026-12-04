@@ -6,15 +6,14 @@
 
 ## 概念与状态
 
-**范围（scope）。** 每条记忆属于三种范围之一：
+**范围（scope）。** 当前每条记忆属于两种范围之一：
 
 | 范围 | 含义 | 载入哪些会话 |
 |---|---|---|
 | `global` | 和工作区无关的偏好和事实 | 所有会话 |
-| `general` | 不属于任何工作区的会话里得出的 | 不属于工作区的会话 |
 | `workspace` | 某个工作区里得出的，带 `workspaceId` | 这个工作区的会话 |
 
-同一范围里 `topic` 唯一。全局记忆可以带 `originWorkspaceId`，记着它是从哪个工作区搬过来的。
+同一范围里 `topic` 唯一。当前每个会话都有工作区；省略显式项目时使用所选环境的 scratch 工作区。全局记忆带 `originWorkspaceId`，记着它要搬回哪个工作区。旧版的 `general` 范围已由 migration 0024 迁到用户首环境的 scratch 工作区，不再是当前协议枚举。
 
 **状态。** `active` 是在用的；`retired` 是被后来的提炼替换掉的；`forgotten` 是用户遗忘的，正文已清空。只有 `active` 的记忆会载入会话、出现在搜索里。
 
@@ -24,21 +23,21 @@
 
 | 条件 | 管什么 | 在哪里改 |
 |---|---|---|
-| 宿主给了提炼模型 `host.Config.Memory` | 有没有后台提炼 | 宿主配置，协议里改不了 |
+| 用户的 `learnModel` 指向部署目录中的连接 | 用哪个模型提炼；空字符串表示不调用模型 | `settings/update`；目录由部署 operator 管理 |
 | 用户的 `memory` 开关 | 载入、`memory_search` 工具、提炼，三样一起 | `settings/update` |
 | 用户的 `learn` 开关 | 只管提炼 | `settings/update` |
 
-开关关着时结束的轮次，提炼读到时直接跳过，以后重新打开也不补学。`memory/*` 方法和 `search` 不看开关，关着时照样能列、能改、能搜。
+开关关着或 `learnModel` 为空时结束的轮次，提炼读到时直接越过，以后重新打开或选模型也不补学。`memory/*` 方法和 `search` 不看开关，关着时照样能列、能改、能搜。
 
-**变更有通知。** 每次一条记忆被写入，不管是客户端改的还是后台提炼写的，网关都发 `memory/changed`，载荷是写之后的整条记忆。提炼的进度（`memory/status`）变化时没有通知。
+**变更有通知。** 每次一条记忆被写入，不管是客户端改的还是后台提炼写的，网关都发 `memory/changed`，载荷是写之后的整条记忆和提交序号 `seq`。提炼的进度（`memory/status`）变化时没有通知。
 
 ::: info 演进
-v0.12.1 的记忆没有任何通知，两个开关 `generationEnabled`、`useEnabled` 是宿主的配置，没配记忆时所有 `memory/*` 都返回 `-32000`。`3580e6f` 把记忆开关存进每个用户的设置；`499f96f` 加了 `memory/changed`，`memory/status` 改成 `enabled`、`unread`、`active`；`e451d91` 拆出 `learn` 开关。
+v0.12.1 的记忆没有任何通知，两个开关 `generationEnabled`、`useEnabled` 是宿主的配置，没配记忆时所有 `memory/*` 都返回 `-32000`。`3580e6f` 把记忆开关存进每个用户的设置；`499f96f` 加了 `memory/changed`，`memory/status` 改成 `enabled`、`unread`、`active`；`e451d91` 拆出 `learn` 开关。后来 migration 0024 为每个环境补 scratch 工作区，把旧 `general` 记忆迁入首环境的 scratch 工作区并从当前范围枚举中移除。
 :::
 
 ## 一轮里的记忆：memoryContext 条目
 
-`memory` 开关开着、会话里还没有快照（或者上次压缩之后还没有）时，引擎在每次调用模型之前生成一份记忆快照：这个用户的全局记忆，加上会话所在范围（这个工作区，或不属于工作区）的记忆，挑 `active` 的、按类型排序、放进预算里。放进了至少一条时，快照记成一条 `memoryContext` 条目，状态直接是 `completed`；一条也没有时不生成条目，下一次调用模型前再试。有了快照之后同一会话不再生成新的，直到下一次压缩。浏览器子 agent 不载入记忆。
+`memory` 开关开着、会话里还没有快照（或者上次压缩之后还没有）时，引擎在每次调用模型之前生成一份记忆快照：这个用户的全局记忆，加上会话工作区（包括 scratch）的记忆，挑 `active` 的、按类型排序、放进预算里。放进了至少一条时，快照记成一条 `memoryContext` 条目，状态直接是 `completed`；一条也没有时不生成条目，下一次调用模型前再试。有了快照之后同一会话不再生成新的，直到下一次压缩。当前六种 agent 角色都允许载入记忆，仍受用户的 `memory` 开关约束。
 
 条目里和记忆有关的两个字段：
 
@@ -55,27 +54,27 @@ v0.12.1 在会话第一次运行时总会生成 `memoryContext` 条目，没有�
 
 ## 典型流程
 
-查看提炼状态（这个宿主没有配提炼模型）：
+查看提炼状态（这个用户尚未选择 `learnModel`）：
 
 ```json
 → {"jsonrpc":"2.0","id":57,"method":"memory/status","params":{}}
 ← {"jsonrpc":"2.0","id":57,"result":{"enabled":true,"unread":0,"active":0,"skipped":0}}
 ```
 
-记忆页按范围分别列出。列工作区范围时必须带 `workspaceId`，其他范围不能带：
+记忆页按范围分别列出。列工作区范围时必须带 `workspaceId`，全局范围不能带：
 
 ```json
 → {"jsonrpc":"2.0","id":58,"method":"memory/list","params":{"scope":"workspace"}}
 ← {"jsonrpc":"2.0","id":58,"error":{"code":-32602,"message":"invalid memory change: give a workspaceId with the workspace scope, and only with it"}}
 → {"jsonrpc":"2.0","id":60,"method":"memory/list","params":{"scope":"workspace","workspaceId":"4dc76ecd-…"}}
-← {"jsonrpc":"2.0","id":60,"result":{"data":[{"id":"m1","scope":"workspace","workspaceId":"4dc76ecd-…","topic":"deploy target","kind":"fact","text":"Deploys go to the staging cluster first.","status":"active","sources":[{"thread":"3f8c1952-…","item":"c2"}],"createdAt":"2026-11-18T12:19:29.298599Z","updatedAt":"2026-11-18T12:19:29.298599Z"}]}}
+← {"jsonrpc":"2.0","id":60,"result":{"data":[{"id":"m1","scope":"workspace","workspaceId":"4dc76ecd-…","topic":"deploy target","kind":"fact","text":"Deploys go to the staging cluster first.","status":"active","sources":[{"thread":"3f8c1952-…","item":"c2"}],"createdAt":"2026-11-18T12:19:29.298599Z","updatedAt":"2026-11-18T12:19:29.298599Z"}],"seq":40}}
 ```
 
 改正一条，网关先发 `memory/changed`，再回复同一条：
 
 ```json
 → {"jsonrpc":"2.0","id":61,"method":"memory/update","params":{"id":"m1","text":"Deploys go to staging first, then production."}}
-← {"jsonrpc":"2.0","method":"memory/changed","params":{"memory":{"id":"m1","scope":"workspace", … ,"text":"Deploys go to staging first, then production.","status":"active","userEdited":true, … ,"updatedAt":"2026-11-18T12:19:29.800986Z"}}}
+← {"jsonrpc":"2.0","method":"memory/changed","params":{"memory":{"id":"m1","scope":"workspace", … ,"text":"Deploys go to staging first, then production.","status":"active","userEdited":true, … ,"updatedAt":"2026-11-18T12:19:29.800986Z"},"seq":41}}
 ← {"jsonrpc":"2.0","id":61,"result":{"memory":{ …同上… }}}
 ```
 
@@ -83,10 +82,10 @@ v0.12.1 在会话第一次运行时总会生成 `memoryContext` 条目，没有�
 
 ```json
 → {"jsonrpc":"2.0","id":62,"method":"memory/move","params":{"id":"m1"}}
-← {"jsonrpc":"2.0","method":"memory/changed","params":{"memory":{"id":"m1","scope":"global","originWorkspaceId":"4dc76ecd-…", … }}}
+← {"jsonrpc":"2.0","method":"memory/changed","params":{"memory":{"id":"m1","scope":"global","originWorkspaceId":"4dc76ecd-…", … },"seq":42}}
 ← {"jsonrpc":"2.0","id":62,"result":{"memory":{ … }}}
 → {"jsonrpc":"2.0","id":63,"method":"memory/move","params":{"id":"m1"}}
-← {"jsonrpc":"2.0","method":"memory/changed","params":{"memory":{"id":"m1","scope":"workspace","workspaceId":"4dc76ecd-…", … }}}
+← {"jsonrpc":"2.0","method":"memory/changed","params":{"memory":{"id":"m1","scope":"workspace","workspaceId":"4dc76ecd-…", … },"seq":43}}
 ← {"jsonrpc":"2.0","id":63,"result":{"memory":{ … }}}
 ```
 
@@ -94,13 +93,13 @@ v0.12.1 在会话第一次运行时总会生成 `memoryContext` 条目，没有�
 
 ```json
 → {"jsonrpc":"2.0","id":64,"method":"memory/forget","params":{"id":"m2"}}
-← {"jsonrpc":"2.0","method":"memory/changed","params":{"memory":{"id":"m2","scope":"global","topic":"language","kind":"preference","text":"","status":"forgotten","sources":[], … }}}
+← {"jsonrpc":"2.0","method":"memory/changed","params":{"memory":{"id":"m2","scope":"global","topic":"language","kind":"preference","text":"","status":"forgotten","sources":[], … },"seq":44}}
 ← {"jsonrpc":"2.0","id":64,"result":{}}
 → {"jsonrpc":"2.0","id":65,"method":"memory/update","params":{"id":"m2","text":"x"}}
 ← {"jsonrpc":"2.0","id":65,"error":{"code":-32602,"message":"invalid memory change: a forgotten memory cannot be edited"}}
 ```
 
-客户端的本地状态只需要一张按 `id` 索引的记忆表：`memory/list` 读一次，之后每条 `memory/changed` 按 `id` 整条替换。
+客户端的本地状态只需要一张按 `id` 索引的记忆表：`memory/list` 读一次，之后用返回的 `seq` 接续 `memory/changed`，再按 `id` 整条替换。
 
 ## 方法
 
@@ -108,14 +107,14 @@ v0.12.1 在会话第一次运行时总会生成 `memoryContext` 条目，没有�
 
 | 参数 | 类型 | 说明 |
 |---|---|---|
-| `scope` | `Scope` | `global`、`general`、`workspace` |
-| `workspaceId?` | string | `scope` 是 `workspace` 时必填，其他范围时不能给 |
+| `scope` | `Scope` | `global`、`workspace` |
+| `workspaceId?` | string | `scope` 是 `workspace` 时必填，`global` 时不能给 |
 
-结果是 `{data: MemoryRow[]}`，只含这一个范围的记忆（列 `workspace` 范围时不含全局记忆），三种状态都在里面，按 `updatedAt` 倒序，相同时按 `id`。`workspaceId` 不存在时返回空数组。
+结果是 `{data: MemoryRow[], seq}`，只含这一个范围的记忆（列 `workspace` 范围时不含全局记忆），三种状态都在里面，按 `updatedAt` 倒序，相同时按 `id`。`workspaceId` 不存在时返回空数组；`seq` 与后续变更通知对齐。
 
 | 错误 | 什么时候 |
 |---|---|
-| `-32602` | `scope` 不是三者之一：`invalid memory change: the scope must be one of [global general workspace]`；`workspaceId` 和 `scope` 不配：见上面的示例 |
+| `-32602` | `scope` 不是两者之一：`invalid memory change: the scope must be one of [global workspace]`；`workspaceId` 和 `scope` 不配：见上面的示例 |
 
 ### memory/status
 
@@ -141,8 +140,8 @@ v0.12.1 在会话第一次运行时总会生成 `memoryContext` 条目，没有�
 
 | 原来 | 之后 |
 |---|---|
-| `workspace` 或 `general` | `global`；从工作区搬来的，`originWorkspaceId` 记下原来的工作区 |
-| `global` | 回到 `originWorkspaceId` 指的工作区（`workspace`）；没有来源工作区时变成 `general` |
+| `workspace` | `global`；`originWorkspaceId` 记下原来的工作区 |
+| `global` | 回到 `originWorkspaceId` 指的工作区（`workspace`） |
 
 结果是 `{memory: MemoryRow}`，同时发 `memory/changed`。
 
@@ -159,7 +158,7 @@ v0.12.1 在会话第一次运行时总会生成 `memoryContext` 条目，没有�
 
 ## 通知：memory/changed
 
-载荷是 `MemoryResult`：`{"memory": MemoryRow}`，写之后的整条记忆。什么时候发：
+载荷是 `MemoryChangedNotification`：`{"memory": MemoryRow, "seq": integer}`，即写之后的整条记忆和这次提交的序号。什么时候发：
 
 | 起因 | 记忆的样子 |
 |---|---|
@@ -176,7 +175,7 @@ v0.12.1 在会话第一次运行时总会生成 `memoryContext` 条目，没有�
 | 字段 | 类型 | 说明 |
 |---|---|---|
 | `id` | string | 记忆 ID |
-| `scope` | `Scope` | `global`、`general`、`workspace` |
+| `scope` | `Scope` | `global`、`workspace` |
 | `workspaceId?` | string | `scope` 是 `workspace` 时的工作区 |
 | `originWorkspaceId?` | string | 全局记忆是从哪个工作区搬过来的，只在 `global` 上出现 |
 | `topic` | string | 主题，同一范围内唯一 |
@@ -214,8 +213,8 @@ v0.12.1 在会话第一次运行时总会生成 `memoryContext` 条目，没有�
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `enabled` | boolean | 用户的 `memory` 开关，同 `SettingsRow.memory`；不反映 `learn`，也不反映宿主有没有配提炼模型 |
-| `unread` | integer | 已结束、提炼还没读到的轮次数，包括子 agent 会话的轮次。没配提炼模型时只增不减 |
+| `enabled` | boolean | 用户的 `memory` 开关，同 `SettingsRow.memory`；不反映 `learn` 或 `learnModel` |
+| `unread` | integer | 已结束、提炼器还没读到的轮次数，包括子 agent 会话的轮次。开关关闭或没选 `learnModel` 时，提炼器仍会把它们读过并越过 |
 | `active` | integer | `active` 状态的记忆条数 |
 | `attempts?` | integer | 当前这一轮连续失败的次数 |
 | `nextAttempt?` | string | 下次重试的时间：失败后等 1、2、4……分钟，最多 60 分钟 |
@@ -237,7 +236,7 @@ v0.12.1 在会话第一次运行时总会生成 `memoryContext` 条目，没有�
 
 ### 参数类型
 
-`MemoryListParams`、`MemoryUpdateParams`、`MemoryMoveParams`、`MemoryForgetParams` 的字段就是上面各方法的参数表；`MemoryListResult` 包了一层 `data`，`MemoryResult` 包了一层 `memory`。
+`MemoryListParams`、`MemoryUpdateParams`、`MemoryMoveParams`、`MemoryForgetParams` 的字段就是上面各方法的参数表；`MemoryListResult` 是 `data` 加 `seq`，`MemoryResult` 包一层 `memory`，`MemoryChangedNotification` 再加 `seq`。
 
 ::: info 演进
 v0.12.1 的 `MemorySource` 是 `{table, id, occurredAt}`，`MemoryStatus` 有 `generationEnabled`、`useEnabled`、`pending` 和上次提炼的用量 `lastReport`，`MemorySkip` 还有 `entries`。`50c35eb` 改成按轮次提炼，证据记成会话和条目；`499f96f` 换成现在的 `MemoryStatus`。

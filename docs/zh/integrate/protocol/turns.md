@@ -1,6 +1,6 @@
 # 一轮与条目
 
-一轮（turn）是交给 agent 的一件事：由一条用户消息开始，到 agent 给出回答为止。这一轮里的每一步，用户消息、回答、思考、工具调用、子 agent 的报告、压缩、记忆载入、运行时的提示、错误，都是一条条目（item）。客户端用 `turn/start`、`turn/steer`、`turn/interrupt` 驱动它，用 `turn/changed`、`item/changed` 和增量通知跟上它。
+一轮（turn）是交给 agent 的一件事：由一条用户消息开始，到 agent 给出回答为止。这一轮里的每一步，用户消息、回答、思考、工具调用、子 agent 的报告、压缩、记忆载入、运行时的提示、错误，都是一条条目（item）。客户端用 `turn/start`、`turn/steer`、`turn/interrupt` 驱动它，用 `turn/changed`、`item/changed` 和统一的 `item/delta` 增量通知跟上它。
 
 会话本身见[会话](/zh/integrate/protocol/threads)，审批和提问这两种要用户回答的服务端请求见[审批与提问](/zh/integrate/protocol/approvals)，怎样把通知合进本地状态见[写一个客户端](/zh/integrate/client#本地状态)。
 
@@ -30,7 +30,7 @@ stateDiagram-v2
   inProgress --> interrupted: turn/interrupt，或父会话的一轮结束
 ```
 
-`inProgress` 不区分"在跑"和"在等"。要知道这一轮是不是在等用户，看会话的 `status`（`waitingOnApproval`、`waitingOnUserInput`，见[会话状态](/zh/integrate/protocol/threads#会话状态)），或者看条目里有没有在等审批、等回答的调用。占不占槽位、什么时候让出，见[执行模型](/zh/engine/execution)。
+`inProgress` 不区分“在跑”和“在等”。会话的 `status` 会进一步区分 `waitingOnApproval`、`waitingOnUserInput` 和等设备工具的 `waitingOnClient`；后者的持久状态在 `ItemRow.client`，见[设备与客户端工具](/zh/integrate/protocol/devices)。占不占槽位、什么时候让出，见[执行模型](/zh/engine/execution)。
 
 ::: info 演进
 v0.12.1 的轮次有九个状态：`queued`、`ready`、`inProgress`、三种等待、三种结束，但只推送其中几种。v0.14.0 去掉了 `queued`、排队的轮次直接写成 `ready`（`9beb11e`）；v0.16.0 从日志算状态，剩下现在这五个（`499f96f`），等待只看会话状态和条目。
@@ -62,7 +62,7 @@ v0.12.1 的轮次有九个状态：`queued`、`ready`、`inProgress`、三种等
 
 ## 典型流程
 
-本节的消息来自对着 v0.17.1 跑的一个最小宿主：`host.New` 配一个脚本化的假模型和一个非只读工具 `deploy`，审批策略为适中（`on-request`）。ID、时间和 `seq` 是当时的值，部分字段省略。
+本节用一个脚本化假模型和非只读工具 `deploy` 展示当前流程，审批策略为适中（`on-request`）。ID、时间和 `seq` 只是示意，部分字段省略。
 
 ### 一次完整对话
 
@@ -82,7 +82,7 @@ sequenceDiagram
     G-)C: item/changed（toolCall，inProgress），seq 10
     G-)C: item/changed（toolCall，completed），seq 11
     loop 模型流式输出
-        G-)C: item/agentMessage/delta
+        G-)C: item/delta（type: agentMessage）
     end
     G-)C: thread/changed、turn/changed、item/changed（agentMessage，completed），seq 12
     G-)C: thread/changed（idle）、turn/changed（completed），seq 13
@@ -93,7 +93,7 @@ sequenceDiagram
 - 每次提交都按 `thread/changed`、`turn/changed`、`item/changed` 的顺序发，带同一个 `seq`。图里后几次提交省略了前两条。
 - 通知先于回复：`turn/start` 的回复排在这次提交的三条通知之后。客户端不能等回复到了再处理通知，见[写一个客户端](/zh/integrate/client#通知可能先于回复)。
 - 工具调用写下时就已经判定过：要审批的调用第一次出现就带着 `approval`，审批请求紧跟在它的 `item/changed` 后面。
-- 增量里的 `itemId` 指向一个还不存在的条目，模型回答完，这个条目才以 `completed` 出现，`text` 是完整的回答。带思考输出的模型会先来 `item/reasoning/textDelta`，最后和回答在同一次提交里多一条 `reasoning` 条目。
+- 增量里的 `itemId` 指向一个还不存在的条目，模型回答完，这个条目才以 `completed` 出现，`text` 是完整的回答。带思考输出的模型先发 `type: reasoning` 的 `item/delta`，最后和回答在同一次提交里多一条 `reasoning` 条目。
 - `memoryContext` 条目只在用户开着记忆、角色会召回记忆、并且有记忆可载入时出现。
 
 用户消息的条目：
@@ -118,7 +118,7 @@ sequenceDiagram
   "input": [{"type": "text", "text": "hi again"}]}}
 {"jsonrpc": "2.0", "method": "turn/changed", "params": {"threadId": "69da4e3d-...", "turn": {
   "id": "b113bbde-a33c-492d-80a1-9f5cc8d3288b", "threadId": "69da4e3d-...",
-  "status": "queued", "model": {"name": "fake", "connection": "main"}, "agent": "full-main-agent",
+  "status": "queued", "model": {"name": "fake", "connection": "main/fake"}, "agent": "full-main-agent",
   "usage": {"inputTokens": 0, "cachedInputTokens": 0, "cacheWriteInputTokens": 0, "outputTokens": 0},
   "responses": [], "queuedAt": "2026-11-18T12:14:51.189276Z"}, "seq": 42}}
 {"jsonrpc": "2.0", "method": "item/changed", "params": {"threadId": "69da4e3d-...", "item": {
@@ -201,22 +201,23 @@ v0.12.1 的插话代替回答时，等着的调用以 `declined` 结束，`error
 |---|---|---|
 | `threadId` | string | 会话，子 agent 会话也可以：它的新一轮沿用它自己的角色 |
 | `input` | `UserInput[]` | 消息的各部分，见下 |
-| `connection?` | string | 用哪个模型，取 `model/list` 里的 `connection`。省略时沿用这个会话上一轮的模型；会话还没有轮次时用第一个模型 |
+| `connection?` | string | 用哪个模型，取 `model/list` 里的 `connection`。省略时沿用这个会话上一轮的模型；会话还没有轮次时用用户设置的 `model`，设置为空再用部署目录第一项 |
 
 `input` 里每一项是 `UserInput`：
 
 | `type` | 字段 | 行为 |
 |---|---|---|
 | `text` | `text` | 多段文本用换行连接，去掉首尾空白。估算的 token 数不能超过这个模型输入上限的 25%（至少 256）；长文本应作为文件附件发 |
-| `file` | `path`、`name?`、`mimeType?` | `path` 必须是用户第一个执行环境里的绝对路径。引擎从那个环境的沙箱读这个文件，复制一份进附件存储；`name` 默认取文件名 |
+| `upload` | `uploadId` | 客户端先把文件 `POST /uploads`，再把一次性的 ID 放进消息 |
+| `workspaceFile` | `workspaceId`、`path` | `path` 是该工作区根目录内的相对路径；引擎从工作区实际环境的沙箱读取并复制进附件存储 |
 
-附件最多 10 个；图片（PNG、JPEG、GIF、WebP，按内容判断）最大 20 MiB，UTF-8 文本文件最大 256 KiB，其他文件不收。文本和附件不能都为空。协议里没有上传文件内容的方法，客户端和用户的第一个环境不在一台机器上时，文件要先用别的途径放进那里。附件存储接口见[扩展点](/zh/integrate/extend#附件存储)。
+附件最多 10 个；图片（PNG、JPEG、GIF、WebP，按内容判断）最大 20 MiB，UTF-8 文本文件最大 256 KiB，其他文件不收。文本和附件不能都为空。上传和读回见下文[附件的 HTTP 路径](#附件的-http-路径)，附件存储接口见[扩展点](/zh/integrate/extend#附件存储)。
 
 结果：`{turn: TurnRow}`，`status` 是 `inProgress`（成为当前一轮）或 `queued`（排在后面）。回复之前已经发出这一轮的 `turn/changed`、这条消息的 `item/changed` 和会话的 `thread/changed`。
 
 | 错误 | 什么时候 |
 |---|---|
-| `-32602` | `input` 里有别的 `type`；文本和文件都为空；文本太长；附件超过 10 个、太大、是空文件、既不是支持的图片也不是文本、路径不是绝对路径或读不到；`connection` 不存在；模型不收图片而消息或这个会话里已经有图片 |
+| `-32602` | `input` 里有别的 `type`；文本和文件都为空；文本太长；附件超过 10 个、太大、是空文件、既不是支持的图片也不是文本；工作区文件路径越界、不是文件或读不到；`connection` 不存在；模型不收图片而消息或这个会话里已经有图片 |
 | `-32004` | 会话不存在 |
 | `-32015` | 会话已归档 |
 | `-32014` | 会话所在的工作区已归档 |
@@ -266,23 +267,14 @@ v0.12.1 的文本上限是固定的 4000 个字符；现在按模型的输入上
 | `-32010` | 会话没有当前一轮，包括这一轮已经结束 |
 | `-32011` | `turnId` 不是当前那一轮，包括它还在排队 |
 
-### attachment/read
+### 附件的 HTTP 路径
 
-取回一个附件的内容。
+附件内容不再经过 JSON-RPC/base64：
 
-| 参数 | 类型 | 说明 |
-|---|---|---|
-| `threadId` | string | 附件所在的会话，子 agent 会话也可以 |
-| `attachmentId` | string | `Attachment.id` |
+- `POST /uploads` 的请求体就是文件，`Content-Disposition` 的 `filename` 给出文件名，`Content-Type` 给出声明类型；认证与网关相同。成功返回 `UploadResult`（`uploadId`、规范化后的名称、类型、大小和 `kind`）。上传只能由同一身份的一条消息取走一次，1 小时后过期，服务器重启时未发送的上传被清掉；每个身份最多同时保留 40 个待发送文件。
+- `GET /attachments/{thread}/{attachment}` 返回原始字节，类型、文件名和长度在响应头里。附件须属于这个身份的该会话；不存在返回 404，存储故障返回 500。响应是 `private, immutable`，客户端可以长期缓存同一 ID。
 
-结果：`{attachment: Attachment, data}`，`data` 是文件内容的 base64。
-
-接近 20 MiB 的图片 base64 之后约 27 MiB，超过 16 MiB 的出站队列上限；这条回复只有在队列空着时才能单独发出，否则连接以 1008 关闭，见[传输](/zh/integrate/protocol#传输)。
-
-| 错误 | 什么时候 |
-|---|---|
-| `-32004` | 会话或附件不存在，或附件不在这个会话的条目里 |
-| `-32000` | 附件存储读取失败（详情只在服务端） |
+两个路径都列在契约的 `paths` 中。上传请求体最多 20 MiB，但收到后仍按图片 20 MiB、文本 256 KiB 和内容类型规则检查；非法文件返回 400，过大返回 413。
 
 ## 通知
 
@@ -300,16 +292,16 @@ v0.12.1 的文本上限是固定的 4000 个字符；现在按模型的输入上
 
 一次提交新建或改动了某个条目时发。同一个条目会收到多次：工具调用每走一步一次。也会收到内容没变的重复通知，比如子 agent 回报时，启动它的那个调用条目会随报告一起再发一次，`updated` 不变。客户端以 `updated` 判断新旧：本地的 `updated` 更大时保留本地的。
 
-### item/agentMessage/delta 和 item/reasoning/textDelta
+### item/delta
 
-载荷都是 `DeltaNotification`：`{threadId, turnId, itemId, delta}`。模型流式输出回答正文时走前者，输出思考内容时走后者：
+统一载荷 `DeltaNotification` 是 `{threadId, turnId, itemId, type, delta, offset}`。`type` 为 `agentMessage` 或 `reasoning`；`offset` 是这段增量在最终文本中的 UTF-16 码元位置（和 JavaScript 字符串的 `length` 一致）。客户端按这个位置覆盖/追加，并在位置超过本地临时文本长度时等待最终 `item/changed`，从而容忍重复并发现缺口：
 
 ```json
-{"jsonrpc": "2.0", "method": "item/agentMessage/delta", "params": {
+{"jsonrpc": "2.0", "method": "item/delta", "params": {
   "threadId": "f47f9c37-315b-493b-8446-d2a84fc471fc",
   "turnId": "f036a322-e63a-4e7e-bb52-322e21e7c804",
   "itemId": "d54b35f9-8ea0-4bf2-8ae1-ad241f2d2370",
-  "delta": "Hello"}}
+  "type": "agentMessage", "delta": "Hello", "offset": 0}}
 ```
 
 增量不进日志，没有 `seq`，不补发。`itemId` 是模型回答完之后这段文字将要成为的那个条目的 ID：回答完时，同一个 ID 的条目以 `completed` 出现在 `item/changed` 里，`text` 是完整的文字，客户端用它覆盖拼出来的文本。在那之前本地没有这个条目，客户端要自己建一个临时的来接增量。
@@ -347,7 +339,7 @@ v0.12.1 的轮次走 `turn/queued`、`turn/started`、`turn/completed` 三种通
 | `threadId` | string | 所属会话 |
 | `status` | `TurnStatus` | 见[一轮的状态](#一轮的状态) |
 | `model` | `Model` | 这一轮用的模型，提交时选定，见[模型、工具与 MCP](/zh/integrate/protocol/models-tools) |
-| `agent` | `AgentRole` | 跑这一轮的角色，排队时定下：顶层会话是 `full-main-agent` 或 `compact-main-agent`（按模型的输入上限选），hub 工作区里的顶层会话是 `hub-main-agent`；子 agent 会话沿用启动它的角色：`general-sub-agent`、`browser-sub-agent`、`design-sub-agent`、`codebase-sub-agent`、`frontend-sub-agent`、`backend-sub-agent`、`writing-sub-agent`、`research-sub-agent` |
+| `agent` | `AgentRole` | 跑这一轮的角色，排队时定下：顶层会话是 `full-main-agent` 或 `compact-main-agent`，hub 是 `hub-main-agent`；子 agent 是 `general-sub-agent`、`explore-sub-agent` 或 `verify-sub-agent` |
 | `usage` | `Usage` | 这一轮所有模型回答的用量之和，包括压缩 |
 | `responses` | `ResponseRow[]` | 这一轮的每次模型回答，按顺序 |
 | `error?` | string | 失败或中断的原因 |
@@ -397,6 +389,7 @@ v0.12.1 的轮次走 `turn/queued`、`turn/started`、`turn/completed` 三种通
 | `preparedExecution?` | `PreparedExecution` \| null | 判定时算出的执行内容，见[审批与提问](/zh/integrate/protocol/approvals#preparedexecution) |
 | `approval?` | `Approval` \| null | 审批记录，只在要审批的 `toolCall` 上 |
 | `input?` | `Input` \| null | 提问记录，只在 `request_user_input` 上，见[审批与提问](/zh/integrate/protocol/approvals#input) |
+| `client?` | `ClientRow` \| null | 设备工具正在等描述或执行的持久状态，见[设备与客户端工具](/zh/integrate/protocol/devices) |
 | `result?` | `Result` \| null | 工具、子 agent 或后台调用的结果 |
 | `childThreadId?` | string | 启动子 agent 的调用和子 agent 的 `agentReport` 上：子会话的 ID |
 | `taskId?` | string | 转成后台调用的 `toolCall` 和它的 `agentReport` 上：后台调用的 ID，见[后台调用与报告](#后台调用与报告) |
@@ -475,7 +468,7 @@ stateDiagram-v2
 
 用户显式拒绝或跳过之后，这一轮剩下的工具调用都不再执行：运行时写一条 `notice` 告诉模型工具调用已停止，让它直接回答。插话的拒绝和跳过不会这样，因为用户的新消息在后面，模型可以接着用工具。
 
-进程重启时，已经开始执行、还没有结果的调用不会重跑，而是以 `failed` 结束，`error` 提示它可能已经部分或全部生效、先核实再重试，见[持久化](/zh/engine/persistence)。
+进程重启时，普通服务端工具已经开始执行、还没有结果的调用不会重跑，而是以 `failed` 结束，`error` 提示它可能已经部分或全部生效、先核实再重试。设备工具的描述/执行阶段另有可恢复协议，重启后仍保持 `waitingOnClient`，见[设备与客户端工具](/zh/integrate/protocol/devices)；持久化总则见[持久化](/zh/engine/persistence)。
 
 内置工具的 `arguments` 和 `result.output` 的结构见[模型、工具与 MCP](/zh/integrate/protocol/models-tools)。
 
@@ -494,11 +487,10 @@ stateDiagram-v2
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `type` | string | `text` 或 `file` |
+| `type` | string | `text`、`upload` 或 `workspaceFile` |
 | `text?` | string | `text` 时的文本 |
-| `path?` | string | `file` 时用户第一个执行环境里的绝对路径 |
-| `name?` | string | `file` 时的文件名，默认取路径里的名字 |
-| `mimeType?` | string | `file` 时文本文件的类型；不给或不是 `text/*`、`application/json` 时记为 `text/plain`。图片的类型按内容判断 |
+| `uploadId?` | string | `upload` 时，`POST /uploads` 返回的一次性 ID |
+| `workspaceId?`、`path?` | string | `workspaceFile` 时，用户的工作区和其中的相对路径 |
 
 `TurnStartParams` 是 `{threadId, input, connection?}`，`TurnSteerParams` 是 `{threadId, input, expectedTurnId}`，`TurnInterruptParams` 是 `{threadId, turnId}`。
 
@@ -506,7 +498,7 @@ stateDiagram-v2
 
 | 字段 | 类型 | 说明 |
 |---|---|---|
-| `id` | string | 附件 ID，`attachment/read` 用它取回内容 |
+| `id` | string | 附件 ID，和会话 ID 组成 `GET /attachments/{thread}/{attachment}` |
 | `kind` | string | `image` 或 `file`（文本文件） |
 | `name` | string | 文件名，最多 120 个字符 |
 | `mimeType` | string | |
@@ -515,7 +507,7 @@ stateDiagram-v2
 | `width?`、`height?` | integer | 图片的像素尺寸 |
 | `tokens` | integer | 发给模型时估算的 token |
 
-附件在 `userMessage` 条目的 `attachments` 上。`AttachmentReadParams` 是 `{threadId, attachmentId}`，`AttachmentReadResult` 是 `{attachment, data}`。
+附件在 `userMessage` 条目的 `attachments` 上；内容由认证 HTTP 路径返回，不再有 `AttachmentReadParams` / `AttachmentReadResult`。
 
 ### ContextStats
 
@@ -553,7 +545,7 @@ stateDiagram-v2
 |---|---|
 | `TurnChangedNotification` | `threadId`、`turn`、`seq` |
 | `ItemChangedNotification` | `threadId`、`item`、`seq` |
-| `DeltaNotification` | `threadId`、`turnId`、`itemId`、`delta` |
+| `DeltaNotification` | `threadId`、`turnId`、`itemId`、`type`、`delta`、`offset` |
 | `ErrorNotification` | `threadId?`、`turnId?`、`itemId?`、`message` |
 
 ## 错误与边界
@@ -563,17 +555,18 @@ stateDiagram-v2
 - **排队的轮次取消不了。** 只能等它成为当前一轮再中断。
 - **中断立刻生效，执行不一定立刻停。** 轮次在中断的事务里就结束了，但在途的工具要响应取消才会停；工具不理会取消时，它的副作用可能仍会发生，结果不会写下。
 - **插话代替回答只看提交那一刻。** 插话写入的同一个事务里判断哪些调用在等用户；回复之前审批刚好被回答了，插话就只是一条普通消息。
-- **大附件读回受出站队列影响。** 见 [attachment/read](#attachment-read)。
+- **上传是短期、一次性的。** 拿到 `uploadId` 后应尽快在同一身份的消息里使用；过期或重启后要重新上传。
 
 ## 代码位置
 
 | 仓库 | 路径 | 职责 |
 |---|---|---|
-| ollupi | `gateway/threads.go` | `turn/*`、`attachment/read` 的处理函数，`input`：`UserInput` 转成消息 |
+| ollupi | `gateway/threads.go` | `turn/*`，把 `UserInput` 转成消息与附件引用 |
+| ollupi | `gateway/attachments.go` | `/uploads`、`/attachments/{thread}/{attachment}` |
 | ollupi | `gateway/server.go` | 变化到 `turn/changed`、`item/changed`、增量通知的映射 |
 | ollupi | `gateway/wire.go` | `TurnRow`、`ItemRow`、`turnRow`（状态的映射）、`itemRow` |
 | ollupi | `app/turns.go` | `Send`、`Steer`、`Interrupt`、`fits`、排队上限 |
-| ollupi | `app/attachments.go` | 附件的读取、判断类型、上限、`ReadAttachment` |
+| ollupi | `app/attachments.go`、`app/uploads.go` | 附件判断、上限、一次性上传与读取 |
 | ollupi | `conversation/entry.go`、`conversation/view.go` | 日志记录的种类，折叠成轮次和条目，`ItemKind`、`ItemStatus` |
 | ollupi | `agent/agent.go` | `Next`：下一步做什么，工具调用什么时候停 |
 | ollupi | `run/model.go` | 调模型、发增量、写下回答和调用 |

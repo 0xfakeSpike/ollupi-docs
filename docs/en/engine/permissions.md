@@ -17,3 +17,11 @@ The full page covers:
 - Suggested rules and "always allow"
 - The approval flow
 - Limits and known issues
+
+The current layer stack always includes deployment, user, workspace and
+thread settings because every thread belongs to a workspace. Starting without
+a project selects an environment's scratch workspace, whose permission and
+provider layers still apply. `acceptAlways` therefore writes a suggested rule
+to that thread's workspace, including for child threads. Scratch workspaces
+have no persisted project root, so file paths shown for rule matching may be
+absolute even though the thread still has a scratch workspace.

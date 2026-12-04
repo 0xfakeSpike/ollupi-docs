@@ -27,20 +27,23 @@
 
 ## 轮次状态机
 
-轮次没有状态列：结束的由 `TurnEnded` 记着状态和原因；没结束的里日志第一个是当前轮次（`View.Active`），其余排队（`View.Queued`）。当前轮次在不在等看 `View.Waiting`，优先级是审批、回答、汇报：
+轮次没有状态列：结束的由 `TurnEnded` 记着状态和原因；没结束的里日志第一个是当前轮次（`View.Active`），其余排队（`View.Queued`）。当前轮次在不在等看 `View.Waiting`；设备工具还可能把调用交给客户端执行：
 
 | 当前轮次的条目 | 等什么 | 会话状态 | 可运行 |
 |---|---|---|---|
 | 有调用在等审批 | 用户的审批 | `waitingOnApproval` | 否 |
 | 有调用在等回答 | 用户的回答 | `waitingOnUserInput` | 否 |
+| 有 `ClientAsked` 在等设备描述或执行结果 | 选中的在线客户端 | `waitingOnClient` | 否 |
 | 已回答，它启动的子 agent 或后台调用还没全部汇报 | 汇报 | `active` | 否 |
 | 都不是 | 不等 | `active` | 是 |
 
 等汇报只在已经回答之后才算，回答之前子 agent 和父轮次一起跑；`Item.AwaitsReport` 认的是带 `Child` 或 `Task`、`Reported` 仍为假的工具调用。
 
+父会话的汇总状态只传播子 agent 的 `waitingOnApproval` 和 `waitingOnUserInput`，不会传播 `waitingOnClient`；设备等待要看实际发起调用的子会话。
+
 ## 一次运行
 
-`Runner.Run` 在槽位的 goroutine 上执行。开头 `closeStranded` 把当前轮次里已开始（`ToolStarted`）、没有结果、也没在等回答的调用追加带错误的 `ToolResult`，记为被切断。之后每一步 `load` 重读会话与设置，按 `TurnQueued.Role` 取角色，建窗口、脱敏器和权限判定器，再问 `agent.Next`：`Wait` 返回、`Finish` 结束这一轮。见[审批与权限](/zh/engine/permissions)。
+`Runner.Run` 在槽位的 goroutine 上执行。开头 `closeStranded` 把当前轮次里已开始（`ToolStarted`）、没有结果、也没在等用户或客户端设备的调用追加带错误的 `ToolResult`，记为被切断。之后每一步 `load` 重读会话与设置，按 `TurnQueued.Role` 取角色，建窗口、脱敏器和权限判定器，再问 `agent.Next`：`Wait` 返回、`Finish` 结束这一轮。见[审批与权限](/zh/engine/permissions)。
 
 返回后 `nil` 放出槽位；轮次已中断、会话已删除、进程关闭时都不写；超过 `RunLimit` 或出错时 `run.End(failed)`，原因是时限或错误文本。
 
@@ -50,7 +53,7 @@
 
 | 条件 | 动作 | `run` 做什么 |
 |---|---|---|
-| 没有当前轮次，或它在等审批、回答、汇报 | `Wait` | 返回，放出槽位 |
+| 没有当前轮次，或它在等审批、用户回答、客户端设备、汇报 | `Wait` | 返回，放出槽位 |
 | 有 `pending` 调用，且工具使用已停止 | `SkipTools` | 每个调用追加 `ToolResult`，错误是 `skipped: ` 加停止原因 |
 | 有 `pending` 调用 | `RunTools` | 执行，见下 |
 | 已经回答 | `Finish` | `run.End(completed)` |
@@ -75,8 +78,8 @@
 
 | 档 | 角色 | `MaxModelCalls` | `MaxToolCalls` | `MaxConsecutiveFailures` |
 |---|---|---|---|---|
-| `standard` | 三个主角色和其余子 agent | 200 | 400 | 10 |
-| `deep` | `codebase-sub-agent`、`backend-sub-agent`、`research-sub-agent` | 400 | 1200 | 10 |
+| `standard` | 三个主角色、`verify-sub-agent` | 200 | 400 | 10 |
+| `deep` | `general-sub-agent`、`explore-sub-agent` | 400 | 1200 | 10 |
 
 两个调用数是整个轮次的总数，从日志里数，让出槽位再回来时不清零。
 
@@ -88,7 +91,7 @@
 
 ## 让出槽位的条件
 
-等模型名额、模型调用中、压缩、载入记忆、工具执行中、已启动子 agent 而这一轮还没回答，都占槽位；等审批、等回答、已回答等汇报、轮次结束就让出。让出就是 `Runner.Run` 返回，调度器删掉 `runs` 里的记录再 `admit` 一次；模型名额在 `Chat` 进来时取、返回时释放。
+等模型名额、模型调用中、压缩、载入记忆、服务端工具执行中、已启动子 agent 而这一轮还没回答，都占槽位；等审批、等用户回答、等客户端设备、已回答等汇报、轮次结束就让出。设备工具用 `ClientAsked` 记录描述或执行阶段，客户端通过 `clientTool/list` 领取，再用 `clientTool/describe` 或 `clientTool/result` 回写；过期处理由 `App.ExpireDeviceCalls` 运行。让出就是 `Runner.Run` 返回，调度器删掉 `runs` 里的记录再 `admit` 一次；模型名额在 `Chat` 进来时取、返回时释放。
 
 ## 排队、插话和中断
 
@@ -104,18 +107,17 @@
 
 子会话的轮次结束时 `run.End` 向父轮次追加 `ChildReported`，形成 `agentReport` 条目；父轮次写完回答后还有子 agent 没汇报就等汇报、让出槽位，全部汇报完才结束，见[性能基准](/zh/benchmarks/#混合负载与子-agent)。
 
-八个角色的 provider 与限制都在 `agent/agent.go` 的 `roles` 表里，均 `Recalls: true`：
+三个子 agent 的 provider 与限制都在 `agent/agent.go` 的 `roles` 表里，均 `Recalls: true`：
 
 | 角色 | 可用的 provider | `Limits` |
 |---|---|---|
-| `general-sub-agent` | 除 `subagents`、`cron`、`hub` 以外的全部 | `standard` |
-| `browser-sub-agent`、`design-sub-agent`、`frontend-sub-agent` | `workspace`、`browser`、`context`、`skills`、`plan` | `standard` |
-| `codebase-sub-agent`、`backend-sub-agent`、`writing-sub-agent` | `workspace`、`context`、`skills`、`plan` | 前两个是 `deep`，`writing` 是 `standard` |
-| `research-sub-agent` | `workspace`、`web`、`browser`、`context`、`skills`、`plan` | `deep` |
+| `general-sub-agent` | 除 `subagents`、`cron`、`hub` 以外的全部 | `deep` |
+| `explore-sub-agent` | `workspace`、`web`、`browser`、`context`、`skills`、`plan`；拒绝 `edit_file`、`write_file`、`claude` | `deep` |
+| `verify-sub-agent` | `workspace`、`browser`、`context`、`skills`、`plan`；拒绝 `edit_file`、`write_file`、`claude` | `standard` |
 
-`browser` 子 agent 因此也能读写工作区的文件；它和其他子 agent 共用同一个浏览器，工具的说明要求一次只启动一个。
+`explore` 和 `verify` 是只读角色；`explore` 可查 web，`verify` 侧重在完成后构建、测试和复核，不修改文件。所有角色共用部署提供的浏览器，浏览器工作应避免并发互相干扰。
 
-子 agent 的角色层没有 `subagents`、`cron`、`hub`，不能再派子 agent；`Role.Kind` 分 `main` 与 `reporting`，`agent.Launchable` 在没有非 `context` 工具可用时删掉同名工具。子会话之后和普通会话一样接受 `turn/start`、`turn/steer`，新开一轮沿用会话上的 `Role`；列表与搜索只看顶层会话（`parent_id IS NULL`）。要让工作在别的工作区里发生，用的是中枢的 `start_conversation`，见[中枢（hub）](/zh/engine/hub)。
+子 agent 的角色层没有 `subagents`、`cron`、`hub`，不能再派子 agent；`Role.Kind` 分 `main` 与 `reporting`，`agent.Launchable` 在某角色没有可工作的工具时隐藏对应启动工具。子会话之后和普通会话一样接受 `turn/start`、`turn/steer`，新开一轮沿用会话上的 `Role`；列表与搜索只看顶层会话（`parent_id IS NULL`）。要让工作在别的工作区里发生，用的是中枢的 `start_conversation`，见[中枢（hub）](/zh/engine/hub)。
 
 ## 定时任务与重启
 

@@ -24,7 +24,7 @@ agent 代替用户读写文件、运行命令、访问网络，它犯的错和�
 | 对象 | 信任程度 | 怎么处理 |
 |---|---|---|
 | 用户本人 | 可信 | 规则和审批决定代表用户，规则在每一档都先判定 |
-| 宿主（host，嵌入引擎的程序） | 可信 | 认证（`Authenticate`）、沙箱提供者（`host.Config.Sandboxes`，每个执行环境一个沙箱）、每用户的模型客户端（`ClientFor`）、部署层权限，都由宿主提供 |
+| 宿主（host，嵌入引擎的程序） | 可信 | 认证（`Authenticate`）、沙箱提供者（`host.Config.Sandboxes`，每个执行环境一个沙箱）和部署层权限由宿主提供；模型 provider、密钥与能力来自 `deployment.sqlite` 的共享目录，`ClientFor` 只是嵌入宿主可选的客户端覆盖 |
 | 模型的输出 | 不可信 | 每个工具调用都过权限判定，命令和文件操作经沙箱 |
 | 工具结果、网页、仓库里的文件 | 不可信，是提示注入的来源 | 引擎不识别注入，靠权限和沙箱限制后果 |
 | MCP 服务器、技能 | 由用户自己安装，按用户自己的程序对待 | 服务器自报的只读标注不被采信，MCP 工具一律按会改东西的工具审批 |
@@ -78,7 +78,7 @@ v0.12.1 时批准之后、执行之前还会重新计算调用的内容，变了
 |---|---|---|
 | 数据 | 每张表经 `user_id` 归属用户，`app` 的每个操作按调用方查（`thread`、`view`），别人的东西一律当作不存在 | [多用户隔离](/zh/engine/sharding#多用户隔离) |
 | 连接和事件 | 令牌经 `Authenticate` 换成用户，连接只订阅自己用户的事件（`Feed.Subscribe`） | [令牌认证](/zh/engine/sharding#令牌认证) |
-| 执行环境 | 每个执行环境是提供者的一个沙箱，属于一个用户；命令和文件工具用会话所在环境的 Box，MCP 服务器在用户的第一个环境里启动；`ClientFor` 给每个用户自己的模型客户端 | [提供者与执行环境](/zh/engine/sandbox#提供者与执行环境)、[每用户资源](/zh/engine/sharding#每用户资源) |
+| 执行环境与模型 | 每个执行环境是提供者的一个沙箱，属于一个用户；命令和文件工具用会话所在环境的 Box，MCP 服务器在用户的第一个环境里启动。模型目录与默认客户端在部署级共享，用户只从中选择 `model`、`learnModel`；嵌入宿主可选用 `ClientFor` 改走每用户客户端 | [提供者与执行环境](/zh/engine/sandbox#提供者与执行环境)、[每用户资源](/zh/engine/sharding#每用户资源) |
 | 故障 | 工具 panic 只让这次调用失败（`tool/kit`）；MCP 调用有超时；一轮最多占槽位 `RunLimit`（默认 4 小时）；`UserSlots` 限制一个用户的槽位数 | [单用户槽位限额](/zh/engine/sharding#单用户槽位限额) |
 
 脱敏密钥也是每用户一个，同一个值在不同用户下得到不同的占位符。
@@ -99,7 +99,7 @@ v0.12.1 时宿主不配 `BoxFor` 就让所有用户共用 `sandbox.Here()`；v0.
 - **网络过滤靠本地代理，管不到不走代理的程序。** Seatbelt 不能按域名过滤，所以配了 `Domains.Allowed` 时内核只放行到本地代理端口，代理按域名放行。不读代理环境变量的程序连不上网，而不是绕过去；只开网络、不配 `Domains.Allowed` 时外网全开。见[网络](/zh/engine/sandbox#网络)。
 - **macOS 工作区路径本身不提供读隔离。** 能读哪些目录由 runner 的禁读规则约束。多用户部署可选择有独立容器的 Cloudflare 提供者。
 - **脱敏只认得出写好的模式。** `pkg/redact` 识别私钥、AWS 访问密钥、GitHub 令牌、`sk-` 开头的密钥、Google API 密钥、Slack 令牌、Bearer 令牌、JWT、身份证号、银行卡号、手机号、邮箱、IPv4 和 MAC 地址。其他形式的敏感值原样发给模型，比如姓名、地址、密码。图片不处理。见[识别类型](/zh/engine/redaction#识别类型)。
-- **同分片用户的隔离靠代码。** 没有进程或库的边界，漏掉一处入口检查就能读到别人的数据。现有的保证来自入口检查和功能测试，比如 `store/sqlite/owned_test.go` 的 `TestWhatAUserOwnsIsTheirsAlone`、`tool/mcp/users_test.go` 的 `TestEachUsersServersRunInTheirMachine`；多用户下的调度隔离靠 `UserSlots` 和每用户的模型密钥，测量见[多用户](/zh/benchmarks/#多用户)。
+- **同分片用户的隔离靠代码。** 没有进程或库的边界，漏掉一处入口检查就能读到别人的数据。现有的保证来自入口检查和功能测试，比如 `store/sqlite/owned_test.go` 的 `TestWhatAUserOwnsIsTheirsAlone`、`tool/mcp/users_test.go` 的 `TestEachUsersServersRunInTheirMachine`；多用户下的调度隔离靠 `UserSlots`，模型默认共用部署目录的凭据和每个 provider/model 的并发名额，只有嵌入宿主显式配置 `ClientFor` 时才会改走每用户客户端。测量见[多用户](/zh/benchmarks/#多用户)。
 - **提示注入没有专门的识别。** 工具结果、网页内容原样进入上下文（经脱敏），引擎不区分"数据"和"指令"，后果由权限和沙箱限制。
 
 ::: info 演进

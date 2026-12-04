@@ -4,6 +4,10 @@ This page answers how many sessions one Ollupi process serves at once, how it co
 
 **Conditions**: Ollupi v0.18.0, 2026-11-19, Apple M1 (8 cores, 8 GB), one SQLite database, one run per experiment. The engine is real (host, database, scheduler, gateway); only the model and the tools are simulated. The simulated model is reached through the real OpenAI client and answers 429 when more requests are in flight than its quota allows. Unless an experiment says otherwise, a model call takes 5 s ± 2 s, a tool call 1 s, and a turn makes 3 model calls and 2 tool calls: 17 s alone. Every number has its raw output in the engine repository's `bench/results/` and `bench/compare/results/`; the method and the commands are in `bench/README.md`.
 
+::: warning Historical store implementation
+These numbers measure the v0.18.0 store, where reads and writes shared one SQLite connection. The current engine (`v0.35.14`) uses four read connections and one serialized write queue. No equivalent current run has been published yet, so the single-connection bottleneck below is a finding about the recorded build, not a claim about today's bottleneck. The original numbers are kept unchanged for reproducibility.
+:::
+
 What the next round measures is on [What we measure next](/benchmarks/plan).
 
 ## Answers
@@ -37,7 +41,7 @@ The same simulated model and the same driver for all four. Ollupi runs as a proc
 | `kill -9` mid-run | Every turn completes; no tool call runs twice | Turns in progress stop | Every turn completes; no tool call runs twice | 980 of 1000 turns end interrupted |
 | Background commands, `kill -9` while they run | 200 of 200 results come back | No background calls | No background calls | 0 of 200 come back |
 
-Ollupi takes the least memory, and in the burst it is the only one to finish every turn: it holds the requests beyond the quota in its own queue, while the other three send them all and retry against the quota, and a turn whose retries run out fails. Its weak point is latency under heavy load: from 1024 sessions it is slower than pi, because every step is written before it runs, on the store's one SQLite connection (see [Capacity](#capacity)). Most of its 14 KB per parked session belongs to the signed-in users, about 0.56 MB of heap each; the same 2000 sessions under one user take 6.1 KB each. Every number and the method are in the engine repository's `bench/compare/README.md`.
+Ollupi takes the least memory, and in the burst it is the only one to finish every turn: it holds the requests beyond the quota in its own queue, while the other three send them all and retry against the quota, and a turn whose retries run out fails. In this v0.18.0 run, its weak point is latency under heavy load: from 1024 sessions it is slower than pi because every step is written before it runs on that store's one SQLite connection (see [Capacity](#capacity)). Most of its 14 KB per parked session belongs to the signed-in users, about 0.56 MB of heap each; the same 2000 sessions under one user take 6.1 KB each. Every number and the method are in the engine repository's `bench/compare/README.md`.
 
 ## Capacity
 
@@ -54,7 +58,7 @@ Closed loop: each session starts its next turn as soon as the last ends, 3 turns
 | 3072 | 32.0 s | 43.8 s | 241 | 1.88 | 456 MB | 14.2 s |
 | 4096 | 48.2 s | 69.8 s | 216 | 1.84 | 531 MB | 29.8 s |
 
-The bottleneck is the database: the store keeps one SQLite connection (`pkg/sqlitedb`), and a turn makes 126 reads and 44 writes on it; a longer history makes it worse (see [Long run](#long-run)). Above 1536 sessions, the time a turn loses against running alone is nearly all time spent waiting for that connection (the two lines on the right coincide). CPU stays under 2 cores and memory far from any limit. An active session takes about 112 KB (the slope of resident memory from 512 to 4096 sessions), and a turn about 14 KB of disk.
+For the measured v0.18.0 build, the bottleneck is the database: its store keeps one SQLite connection (`pkg/sqlitedb`), and a turn makes 126 reads and 44 writes on it; a longer history makes it worse (see [Long run](#long-run)). Above 1536 sessions, the time a turn loses against running alone is nearly all time spent waiting for that connection (the two lines on the right coincide). CPU stays under 2 cores and memory far from any limit. An active session takes about 112 KB (the slope of resident memory from 512 to 4096 sessions), and a turn about 14 KB of disk. The current read-pool/write-queue implementation needs a new run before its bottleneck or knee can be stated.
 
 ## Memory
 
@@ -96,7 +100,7 @@ The same 4096 sessions, 64 to a user, spread over 1, 2 and 4 shards. Each shard 
 | CPU, shards (cores) | 2.13 | 1.94 | 3.42 | 4.81 |
 | CPU, all processes (cores) | 2.31 | 2.15 | 3.80 | 5.34 |
 
-No turn fails. More shards run more turns: 1.37 times as many on 2 shards and 1.70 times on 4, against 241 a second if every turn took its 17 s alone. Each shard has its own SQLite connection, so the wait that slows one shard (see [Capacity](#capacity)) is split among them. Past 2 shards the gain falls off because the machine runs out: at 4 shards all processes together use 5.3 cores, and the M1 has 4 performance cores beside 4 efficiency cores. Whether throughput grows in proportion on shards of their own machines is not measured. The router adds no measurable time (p50 37.1 s against 37.2 s straight) and uses 0.04–0.11 cores and 18 MB.
+No turn fails. More shards run more turns: 1.37 times as many on 2 shards and 1.70 times on 4, against 241 a second if every turn took its 17 s alone. In this historical build, each shard has its own single SQLite connection, so the measured connection wait is split among them. Past 2 shards the gain falls off because the machine runs out: at 4 shards all processes together use 5.3 cores, and the M1 has 4 performance cores beside 4 efficiency cores. Whether throughput grows in proportion on shards of their own machines is not measured. The router adds no measurable time (p50 37.1 s against 37.2 s straight) and uses 0.04–0.11 cores and 18 MB.
 
 An earlier run of the same experiment (`shards-previous.txt`, without the CPU totals) gave 87.3, 87.8, 127.4 and 128.2 turns a second: the steps at 2 and 4 shards differ from this run by up to 12%.
 

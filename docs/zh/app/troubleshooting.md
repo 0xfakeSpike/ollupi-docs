@@ -1,126 +1,103 @@
 # 常见问题
 
-这一页按你看到的现象排列：看到什么、为什么、怎么办。每一节最后链接到讲透这件事的页面。
+先判断当前用的是 Desktop 管理的「这台 Mac」，还是手工添加的远端服务器。前者包含本机 Mac Sandbox 与 Ollupi 两个进程；后者的 Ollupi 和 Sandbox 都由远端部署负责。
 
-## 窗口里只有"后端无法启动"
+## 「在这台 Mac 上开始」失败
 
-Ollupi 由界面和一个在后台运行的后端组成，会话、模型调用、命令都在后端里。后端起不来时，整个窗口换成一页"后端无法启动"，上面有：
+本机顺序是 runner `59191` → 带 token `/health` → Ollupi `59188`。任一步失败都不会得到可用连接。
 
-- 一行红色的原因；
-- **重启后端**（连另一台机器上的后端时是 **重试**）和 **连接设置** 两个按钮；
-- 可以展开的 **后端日志**，是这次启动最后的 200 行输出。
+| 现象或日志 | 原因 | 处理 |
+| --- | --- | --- |
+| 端口已被占用 | 另一个进程监听 `59191` 或 `59188` | 退出旧 Ollupi/runner；开发构建可用 `OLLUPI_DEV_SANDBOX_PORT` 与 `OLLUPI_DEV_ENGINE_PORT` |
+| `local sandbox refused its health check` | runner 没启动好，或 token/HTTP 响应不对 | 先看 `local-server.log` 中 runner 的 stderr；不要只测 Ollupi `/healthz` |
+| `Choose a dedicated sandbox directory...` | 基目录包含用户 home、Ollupi `data`，或与它互相包含 | 在 **设置 → 环境 → Sandbox 服务配置** 选独立目录，不能选 `~` 或 `~/.ollupi/data` |
+| `deployment.sqlite must be a private file with mode 600` | 部署库不是普通私有文件 | 停止服务，确认它是普通文件并执行 `chmod 600 ~/.ollupi/data/deployment.sqlite` |
+| `configure an external sandbox` | Ollupi 没加载到 Mac 或 Cloudflare provider | 检查 `OLLUPI_MAC_SANDBOX_*`、`sandbox_endpoints` 和 `--default-sandbox` |
 
-后端崩溃后不会自己重启，要你点 **重启后端**。原因有这几种写法：
-
-| 原因 | 意思 | 怎么办 |
-|---|---|---|
-| 后端在 30 秒内没有报告就绪 | 后端启动了，但 30 秒内没准备好，应用把它停掉了 | 展开后端日志看它卡在哪一步，再点 **重启后端** |
-| 无法启动 …：… | 后端程序本身没能运行，后面是程序路径和系统给的错误 | 应用不会给出建议。程序本身起不来，多半是安装不完整，可以重新安装再试 |
-| 后端意外退出（…） | 后端运行中退出了，括号里是退出码或信号 | 展开后端日志看退出前的最后几行 |
-| 其他文字 | 后端自己说明了为什么不能启动，原样显示 | 展开后端日志看前后几行，按原因处理后点 **重启后端** |
-
-连另一台机器上的后端时，被那边拒绝也显示在这一页：
-
-| 原因 | 意思 | 怎么办 |
-|---|---|---|
-| Cloudflare Access 拒绝了 …（403） | 那台机器前面的 Cloudflare Access 不放行 | 检查 **设置 → 连接** 里的 Access Client ID 和 Secret，以及 Access 应用的策略 |
-| … 的网关拒绝了 token（401） | token 不对，或者 token 里的身份那台后端上没有 | 到 **设置 → 连接** 填那台机器的网关 token 或运营者 token，后面加一个点和那边已有的身份 |
-| … 的网关拒绝了 Host 头（403 host not allowed） | 隧道转发时带了外面的主机名 | 在 cloudflared 的 ingress 里设置 `originRequest.httpHostHeader: 127.0.0.1` |
-
-后端用的是你登录 shell 的环境变量（PATH、`~/.zshrc` 里 `export` 的变量）。shell 配置本身出错或很慢时，后端可能拿不到它们。
-
-见[配置与数据](/zh/app/config)。
-
-## 升级后模型不见了
-
-从较早的版本升级后，应用第一次启动时会把旧版 `~/.ollupi/config.yaml` 和 `profiles.json` 里的模型、身份和技能搬进数据库，再删掉这两个文件。搬迁没成功时后端照常启动，**模型**页里就是空的，或者少了原来的身份。
-
-1. 退出 Ollupi 再打开，应用会再搬一次，搬过的部分不会重复。
-2. 还是没有，就在 **模型**页里重新添加模型服务，在 **设置 → 身份** 里重新建身份。
-
-旧文件里自定义的提示词、工具白名单和同时运行的会话数不会搬过来，后端一律用默认值；更早版本写在文件里的权限、MCP 服务器和记忆开关也要到应用里重新设置。见[升级时自动处理的](/zh/app/config#升级时自动处理的)。
-
-## 改了设置或技能，没有生效
-
-模型和密钥、默认模型、学习记忆的模型、身份、技能、权限、MCP 服务器和记忆、学习两个开关都在应用里保存，保存就生效，不用重启后端：新的一轮马上用上新的模型设置，agent 每一步开始时都重新读技能。
-
-在 **模型**页里保存时，不合规则的改动（比如提供方重名、名字带 `/`、Gemini 没填密钥）会被后端退回，提示「无法保存模型：」和原因，原来的模型不变。
-
-在 **模型**页里看到「这个连接只能从已有的模型里选。」，说明你连的是另一台机器上的后端，用的是普通 token，只能选默认模型，不能添加和修改。要改模型，到 **设置 → 连接** 换成那台机器的运营者 token，见[连接另一台机器上的后端时](/zh/app/config#连接另一台机器上的后端时)。
-
-## 模型调用出错
-
-### 一轮停在"这一轮失败了"
-
-模型调用失败时，这一轮结束，对话里显示失败原因。原因是模型服务商返回的原文，按内容判断：
-
-| 原因里提到 | 通常是 | 怎么办 |
-|---|---|---|
-| 401、unauthorized、invalid API key | API 密钥错了或没填 | 在 **模型**页里编辑这个提供方，填对密钥 |
-| 404、model not found | Base URL 或模型名称不对 | OpenAI 兼容的地址要带版本，比如 `.../v1`；模型名称要和服务商的一致 |
-| 上下文过长、超出窗口 | 模型的 Token 上限填得比实际大 | 按模型的实际窗口填上下文和最大输入 |
-| 带图片的消息被拒 | 这个模型没开"支持图片" | 模型支持图片就打开这一项，否则换一个模型 |
-
-改好后重新发送消息。
-
-### 429、服务器错误、连接断开
-
-遇到限流（429）、服务商的 5xx 错误或连接断开，应用会自动重试，最多重试 8 次，前后约 40 秒。这期间这一轮只是变慢，你不需要做什么。
-
-重试完还不行，这一轮才失败。如果经常遇到限流，在 **模型**页里调低这个模型的 **并发调用**，让同时发出的请求少一些。
-
-回答已经开始输出之后连接才断开，不会重试，这一轮失败，已经显示的内容保留。
-
-见[模型接入](/zh/engine/models#重试)。
-
-### 拉不到模型列表
-
-添加提供方时提示"无法获取模型列表"，后面是原因。通常是 Base URL 或 API 密钥不对，改好后会重新拉取。
-
-## 命令被沙箱拦下
-
-命令的输出下方出现黄色的"沙箱：…"，说明这条命令有一步被沙箱挡住了，后面写着被挡的操作和路径或地址，比如写某个文件、连某个网站。只有命令失败时才显示。
-
-这是沙箱在正常工作：命令只能改工作区和临时目录里的文件，读不到凭据类文件。agent 看得到这些原因，需要时它会申请完全访问，在严格和适中两档下会先问你，你在审批卡片上决定。
-
-沙箱里的命令永远读不到 `~/.ollupi/data`，这样它们拿不到你的 API 密钥和会话数据库。批准完全访问的命令不受这条限制，所以审批这类命令时要多看一眼。
-
-见[审批与权限](/zh/app/permissions#沙箱是什么)。
-
-## MCP 服务器"未连接"
-
-能力页里 MCP 服务器的卡片显示"未连接"时，卡片下方有原因。连不上的服务器只是被跳过，不影响其他功能。按原因修好命令、URL 或密钥，点 **保存**，马上生效，不用重启后端。
-
-卡片显示"用到时启动"不是故障：这个服务器还没用到过，agent 要用它的工具时才启动。见[技能、MCP 与工具](/zh/app/capabilities#连接状态)。
-
-## 侧边栏显示"正在重新连接…"
-
-界面和后端之间的连接断了，应用会自己不断重连，下方显示上一次失败的原因。后端还在运行时，通常几秒内就能连上。
+Desktop 管理的 Ollupi 异常退出会有限次重试，runner 退出也会带停 Ollupi。反复失败时不要不停点重试，先读日志的第一处错误。
 
 ## 日志在哪
 
-后端日志在 `~/Library/Logs/Ollupi/backend.log`。**设置 → 通用** 的 **应用日志** 一行显示这个路径，旁边的按钮可以直接打开它。
+本机 Ollupi 的 stdout/stderr 与 Mac runner 的 stderr 写在 Electron logs 目录的 `local-server.log`，macOS 通常是：
 
-文件超过 10 MB 时，下一次启动会把它改名为 `backend.log.old`，覆盖上一份旧日志，再写新文件。
+```text
+~/Library/Logs/Ollupi/local-server.log
+```
 
-"后端无法启动"页上展开的后端日志只是这次启动的最后 200 行；更早的内容在这个文件里。
+远端服务器的日志不在这台 Mac；去远端的 launchd、Docker 或服务管理器查看。Desktop 的连接错误页只说明握手/HTTP 诊断结果，不包含远端完整日志。
 
-## 从头开始
+## 远端一直重连或被拒绝
 
-模型和密钥、身份、技能、会话、记忆和定时任务都在 `~/.ollupi/data` 的数据库里。想回到新安装的样子：
+| 提示 | 含义 | 检查 |
+| --- | --- | --- |
+| Cloudflare Access `403` | Access 没接受 Service Token | Client ID/Secret；策略 Action 必须是 Service Auth |
+| 网关 `401` | Ollupi 不接受 token 或 profile | `<secret>.<profile>`；profile 必须已存在；普通与 operator secret 不要混 |
+| `403 host not allowed` | 反向代理保留了公网 Host | cloudflared 设置 `originRequest.httpHostHeader: 127.0.0.1`，或 Ollupi 加 `--allow-host` |
+| WebSocket 1006 后持续重试 | 网络、TLS、Origin 或服务不可达 | 先用带相同 Access 头的 `/healthz` 区分边缘与 Ollupi；Desktop Origin 要由 `--allow-origin ollupi` 放行 |
 
-1. 退出 Ollupi。
-2. 把 `~/.ollupi/data` 改名移走，比如改成 `data.bak`。
-3. 重新打开 Ollupi。
+`/healthz` 200 只证明网关存活。还要在 **设置 → 环境** 看到 provider 并创建环境，才能证明外部 Sandbox 可用。
 
-后端会建一个新的数据库和第一个身份，原来的模型、会话、记忆和定时任务都看不到了，要重新添加模型提供方，见[安装与上手](/zh/app/install#添加模型提供方)。想回到原来的数据，退出后把新建的 `data` 移走，再把 `data.bak` 改回 `data`。各个文件夹放的是什么，见[配置与数据](/zh/app/config#数据在哪)。
+## 协议版本不一致
+
+窗口顶部出现协议 hash 不一致时，Desktop 的生成类型和服务器的 `gateway/protocol.schema.json` 不同。升级较旧的一边；开发/发版人员用构建 Ollupi 二进制的同一个 checkout 执行：
+
+```bash
+OLLUPI_DIR=/path/to/Ollupi pnpm protocol:check
+```
+
+不要仅凭版本字符串猜兼容；连接实际比较的是 schema SHA-256。
+
+## 添加工作区或检出失败
+
+当前「添加工作区」要求 GitHub SSH 或 HTTPS URL，不是选择本机文件夹。首次在某环境使用时，provider 才创建 checkout。
+
+- 私有仓库：把 SSH key/凭据配置在 Mac runner 的 macOS 账户或对应云环境里。
+- provider 不可用：环境仍可能留在列表里，但无法 resolve；先恢复 endpoint。
+- 基目录改过：已有 checkout 留在旧位置，新 checkout 用新位置；改设置不会自动搬文件。
+- runner 必须启用 `manageWorkspaces`，Ollupi 的 Mac endpoint 必须是 workspace 模式。
+
+## 终端或命令被 Sandbox 拦下
+
+黄色的「沙箱：…」是 provider 返回的拒绝，不是 Renderer 自己判断。Desktop 管理的 runner：
+
+- 普通 agent 命令默认不能联网，只能在允许的工作区范围写；
+- `~/.ollupi/data` 在 `denyRead` 中，即使请求 full access 也不应读取；
+- 交互式终端由 runner 的 `allowTerminal` 决定；
+- host 文件与完全访问由 `allowHostAccess` 决定。
+
+远端 runner/Cloudflare 的能力由远端配置决定，不能拿本机行为推断。不要为了绕过拒绝把 Ollupi 数据目录放进 Sandbox 根目录。
+
+## 模型不见了或不能编辑
+
+- 模型目录在当前服务器的 `data/deployment.sqlite`。切换服务器后看到的是另一套目录。
+- 普通网关 token 只能选择已有模型；要增删提供方需要 operator token。
+- beta.40 首次打开旧数据会把旧 store 的模型目录迁到部署库。迁移失败先备份，再检查文件权限和日志。
+- 新部署的目录本来就是空的，需要运营者添加提供方。
+
+模型保存后新的一轮立即使用；正在调用的那一轮继续用原客户端。
+
+## MCP 显示「未连接」
+
+「用到时启动」不是故障。真正失败时卡片会显示原因；修正命令、URL 或密钥并保存即可。MCP 在会话环境中启动，provider 缺少进程或 stdin/stdout 能力时也会失败。
+
+## 从头开始或恢复备份
+
+不要只删一个 SQLite 文件：`store.sqlite`、`deployment.sqlite` 与附件承担不同数据。
+
+1. 退出 Desktop 或停止独立 Ollupi。
+2. 把整个 `~/.ollupi` 改名为带日期的备份。
+3. 重新打开并点 **在这台 Mac 上开始**。
+
+这只重置本机 Ollupi 部署，不会清掉 `~/Library/Application Support/Ollupi/settings.sqlite` 的服务器列表或浏览器登录态。恢复时同样先停服务，再把整套目录换回；不要让新旧版本同时写一份数据库。
 
 ## 代码位置
 
 | 位置 | 职责 |
-|---|---|
-| ollupi-desktop `apps/desktop/src/renderer/src/views/backend/BackendScreen.tsx` | "后端无法启动"页 |
-| ollupi-desktop `apps/desktop/src/main/backend/` | 启动、停止后端，失败种类，日志文件 |
-| ollupi-desktop `apps/desktop/src/main/backend/remote.ts` | 远程后端拒绝连接的原因 |
-| ollupi-desktop `sidecar/cmd/ollupid/import.go` | 升级时把旧文件搬进数据库 |
-| ollupi-desktop `apps/desktop/src/renderer/src/views/conversation/tools/command.tsx` | 命令输出和沙箱拦截原因 |
+| --- | --- |
+| Desktop `apps/desktop/src/main/localServer.ts` | 本机两个进程与健康检查 |
+| Desktop `apps/desktop/src/main/backend/backend.ts` | 活动目标与拒绝状态 |
+| Desktop `apps/desktop/src/main/backend/servers.ts` | 远端 URL、token、Access 头与诊断 |
+| Desktop `apps/desktop/src/main/backend/sandboxEndpoints.ts` | 部署库权限与 endpoint 迁移 |
+| Desktop `apps/desktop/src/renderer/src/gateway/session.ts` | 重连与协议 hash |
+| Ollupi `cmd/ollupi/sandboxes.go` | 加载外部 Sandbox provider |
+| Mac runner `main.go` | runner 配置、鉴权和监听 |

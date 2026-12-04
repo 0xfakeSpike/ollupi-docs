@@ -15,7 +15,7 @@ export type Panel =
 
 interface PanelState {
   panel?: Panel
-  file?: { workspaceId: string; path: string }
+  file?: { workspaceId: string; path: string; environmentId?: string }
 }
 ```
 
@@ -35,15 +35,15 @@ interface PanelState {
 | 面板 | 组件 | 默认宽度 | 需要 |
 |---|---|---|---|
 | `browser` | `BrowserPanel` | `half`，50% | 总是可用，草稿页也有；跟着自己的会话 |
-| `files` | `FilesPanel` | `wide`，448px | 工作区 |
-| `environment` | `EnvironmentPanel` | `wide`，448px | 工作区 |
-| `terminal` | `TerminalPanel` | `half`，50% | 工作区 |
+| `files` | `FilesPanel` | `wide`，448px | 项目 checkout 或环境的 scratch workspace |
+| `environment` | `EnvironmentPanel` | `wide`，448px | 项目 checkout 或环境的 scratch workspace |
+| `terminal` | `TerminalPanel` | `half`，50% | 项目 checkout 或环境的 scratch workspace；provider 不支持时打开失败 |
 | `tasks` | `TasksPanel` | `normal`，320px | 会话 |
 | `todos` | `TodosPanel` | `normal`，320px | Super Agent 的工作区 |
 | `context` | `ContextPanel` | `normal`，320px | 会话 |
 | `permissions` | `PermissionsPanel` | `normal`，320px | 会话，子 agent 会话没有；不占标题栏胶囊，从输入框的审批策略菜单进 |
 
-草稿页可以打开浏览器，选了工作区后还能打开文件、环境、终端。**面板在哪个会话里显示由谁打开决定，内容按工作区共享**：文件、环境、终端用工作区 ID 做 key（`WorkspacePanels.tsx` 的注释 "One per workspace"），同一工作区的会话和草稿共用展开的文件夹、暂存的改动和同一个 shell；浏览器用会话 ID 做 key，每个会话一组标签页。
+草稿页总能打开浏览器；普通草稿即使显示“无工作区”，也已经解析为所选环境的 scratch workspace，所以文件、环境、终端仍能出现。**面板开关和当前文件按会话保存，资源则按工作区与环境一起解析**：`WorkspacePanel` 用 `${workspace.id}:${environmentId}` 做 React key，并把 `environmentId` 传给每个 gateway 调用。同一仓库在两个环境里是两份 checkout，不共享文件树、Git 改动或终端；只有同一用户、工作区和环境组合才会复用服务端终端。浏览器仍按会话 ID 分标签页，并由 Desktop 设备执行。
 
 ### 调整宽度
 
@@ -57,35 +57,31 @@ interface PanelState {
 
 ## 文件
 
-只读浏览工作区。`main/files.ts` 负责读，路径由渲染进程相对根目录传入，`inside` 用 `realpath` 解析后确认仍在根目录内，所以符号链接也跳不出去。列表按 Finder 的方式排序，文件夹在前，用 `Intl.Collator` 的数字感知比较；隐藏 `.git` 和 `.DS_Store`；符号链接显示成它指向的东西，断开的链接不列出；文件夹在展开时才读。
+只读浏览当前工作区在当前环境里的 checkout。渲染进程不碰本机路径：`domains/files.ts` 通过 `workspace/listFiles`、`workspace/readFile` 和 `workspace/statFile` RPC 访问 Ollupi，全部调用都带 `workspaceId` 和 `environmentId`。引擎的 `place.path` 让 Sandbox canonicalize 相对路径并确认仍在工作区根内，所以符号链接也不能把读取带出 checkout。列表文件夹在前并自然排序，隐藏 `.git` 和 `.DS_Store`；断开的符号链接不列出，目录在展开时才读。
 
-预览分四类：PDF（`.pdf`，上限 50 MB，超过只能用外部应用打开）、图片（`.png`、`.jpg`、`.jpeg`、`.gif`、`.webp`、`.svg`，上限 5 MB，超过当作二进制）、文本（前 8000 字节没有 NUL，和 git 的判断方式相同；上限 256 KB，超过只显示开头并提示）、其余只显示大小。
+预览分四类：PDF 和图片（`.png`、`.jpg`、`.jpeg`、`.gif`、`.webp`、`.svg`）最多 50 MB，超过就当二进制；文本取前 256 KB，前 8000 字节有 NUL 就当二进制，超长时显示截断提示；其余只显示大小。`workspace/readFile` 只返回类型、大小和文本开头，图片和 PDF 的完整字节从 gateway 的受认证 HTTP `workspaceFile` 路由读取，查询参数带 `environmentId`，所以 Desktop 连接远端 Ollupi 时也不会误读本机或另一个 checkout。
 
-PDF 的字节经 IPC 传给渲染进程，转成 blob URL 放进 `iframe`，用 Chromium 自带的阅读器；这需要窗口的 `plugins: true` 和 CSP 的 `frame-src blob:`。Markdown（`.md`、`.markdown`、`.mdx`）默认渲染显示，切到源码后的选择保留到之后打开的文件；其他文本走 `CodeBlock`，语言取扩展名或文件名（比如 `Dockerfile`）。打开的文件上方显示从工作区起的路径：单击文件夹弹出 `popover` 列内容，双击回到文件树并定位。打开的文件存在所属会话的 `panels[scope].file`，时间线里的路径能让这个面板打开文件；刷新按钮让全部已展开的文件夹和当前文件重新读。
+PDF 字节转成 blob URL 放进 `iframe`，使用 Chromium 阅读器；图片用 object URL。Markdown（`.md`、`.markdown`、`.mdx`）默认渲染，相对图片也走同一 `workspaceFile` 路由；CSV/TSV 在表格和源码之间切换，其他文本走 `CodeBlock`。打开的文件存在所属会话的 `panels[scope].file`，其中也记录 `environmentId`；时间线里的路径只在文件面板打开，不交给 Desktop 本机默认应用。刷新按钮重新读取全部已展开目录和当前文件。
 
 ## 环境
 
-面板名是「环境」（`environment`），因为它不只列改动，还回答"在哪跑"：第一层一行字说改了几个文件（`headline`），`Where` 一行写环境（这台电脑就写"这台电脑"，否则是环境的名字）、文件夹、分支，点开才见细节，环境那一行旁边写它是哪个提供者的沙箱；文件行左侧的复选框直接暂存。
+面板名是「环境」（`environment`），因为它不只列改动，还回答“在哪跑”：`Where` 展开后显示会话的环境与 provider、这一环境解析出的 checkout 文件夹，以及分支或 detached commit。仓库工作区换一个环境就会读取那一环境的另一份 checkout；scratch workspace 也有面板，但目录不是 Git 仓库时只显示没有版本记录。
 
-改动本身是工作区相对 `HEAD` 的所有内容（还没有提交时对比空树）。代码注释写明了依据：ollupi 只通过命令改文件，不记录自己的编辑，所以 git 仓库才是一轮工作的体现。
+所有读写都经过 gateway 的 `workspace/changes`、`workspace/diff`、`workspace/stage`、`workspace/unstage`、`workspace/discard` 和 `workspace/commit`，参数都包含工作区与环境。引擎再通过该环境的 Sandbox provider 运行 `git`，而不是 Desktop 主进程在本机跑：provider 能升级时用 full access，让人的 Git identity、签名和 hooks 按环境主机配置工作；不支持时仍受 provider 能力限制。命令显式设置 `GIT_OPTIONAL_LOCKS=0` 和 `core.quotePath=off`，不依赖登录 shell。
 
-`WorkspaceChanges` 调用系统的 `git`，用登录 shell 的环境，加 `GIT_OPTIONAL_LOCKS=0`（agent 可能同时在同一仓库里跑 git）、`-c core.quotePath=off` 保留中文路径。范围限定在工作区目录（可以是仓库的子目录），重命名显示成一个删除加一个新增；所有路径用 `:(literal)` 传，不当 pathspec 模式解析，`..` 开头和绝对路径直接拒绝。
+改动是当前 checkout 相对 `HEAD` 的全部内容；没有提交时对比空树，重命名按删除加新增显示。读取用 porcelain status 和 numstat；一轮开始或结束、每次 Git 操作和手动刷新都会重读，diff 最多 512 KB。路径必须是工作区内的相对路径，并以 literal pathspec 传给 Git。
 
-**读取**用 `git status --porcelain=v1 -z` 和 `git diff <base> --numstat -z --no-renames`；文件状态由 porcelain 的两列算出：`kind` 是 `untracked`（`??`）、`added`（X 是 `A` 且工作区还有这个文件）、`deleted`（在 HEAD 里、工作区没有）或 `modified`（其余），`staged` 是 `none`（X 是空格或 `?`）、`all`（Y 是空格）或 `part`（暂存后工作区又改过）。暂存之后又删掉的新文件两边都没有，不显示。`turn` 属性变化（一轮开始和结束）、每次 git 操作之后、手动刷新时重读。diff 超过 512 KB 截断；未跟踪的文件用 `git diff --no-index /dev/null <path>`，这时路径不在 git 索引里，所以要先确认在工作区内。
-
-**操作**：暂存 `git add -A`（包括删除）；取消暂存 `git restore --staged`，还没有提交时 `git rm --cached`；丢弃修改用 `git restore --source=HEAD --staged --worktree`，丢弃新文件先 `git rm --cached` 再移到废纸篓；提交 `git commit -q -m`，用用户的 git 身份，hooks 照常运行。丢弃前弹确认，没提交过的内容进废纸篓而不是删掉，还能找回。
+操作仍是暂存、取消暂存、丢弃和提交。丢弃前先确认；未跟踪或只有索引中的新文件通过 provider 的 `Trash` 移到环境主机的废纸篓/回收位置，provider 不支持时会报错，而不是偷偷在 Desktop 本机处理。提交使用环境主机上配置的 Git 身份，hooks 照常运行。
 
 ## 终端
 
-用户自己的 shell，和 agent 无关：不经过 ollupi，不受权限和沙箱限制。
+用户自己的 shell，和 agent 工具分开：不走 agent 审批策略，但必须由当前环境的 Sandbox provider 提供终端能力。它可能运行在远端 Mac 或云环境，不是 Electron 主进程里的本机 `node-pty`。
 
-`Terminals` 用 `node-pty` 启动 `$SHELL -l`（默认 `/bin/zsh`），`TERM=xterm-256color`，`COLORTERM=truecolor`，工作目录是工作区根目录，每个工作区一个，key 是工作区 ID。
+`TerminalPanel` 先调用 `terminal/open { workspaceId, environmentId, cols, rows }`；Ollupi 按 `(user, workspace, environment)` 找到已有 shell，或让对应 `Box.Terminal` 在解析后的 checkout/scratch 根目录启动登录 shell。随后渲染进程连接受认证的 `/terminals/{terminal}` WebSocket：服务端先发最近 256 KB，再流式转发输出；键盘输入和 resize 反向发送。掉线会按 0.5、1、2、5 秒退避重连，重新 attach 后重放服务端 scrollback。
 
-- 关闭面板只是隐藏。shell 继续运行，直到它自己退出或应用退出。输出的最后 256 KB（`KEPT`）留在主进程，重新打开面板时 `open` 把它返回，先画出来，再接新内容。重启按钮关掉 shell 再开新的，被替换的 shell 之后的输出和退出事件被忽略。
+关闭面板或 Desktop 窗口只会 detach，部署里的 shell 继续运行；同一用户、工作区和环境的其他会话会 attach 到同一个终端。重启按钮调用 `terminal/close` 后重新打开。shell 自己退出、工作区归档、环境删除或 Ollupi 部署停止时，服务端结束它。
 
-渲染进程用 `xterm.js`，字号 12，`scrollback` 5000，颜色从 token 读。`macOptionClickForcesSelection` 打开：vim、less 或 agent 的 TUI 会接管鼠标、吃掉拖动，按住 Option 拖照样能选，和 Terminal、iTerm 一样。配色或明暗变化时重建终端，内容由保留的输出恢复。
-
-`node-pty` 不能放进 asar，打包时解包，见 [发布](/zh/desktop/release)。
+渲染进程仍用 `xterm.js`，字号 12，`scrollback` 5000，颜色从 token 读。`macOptionClickForcesSelection` 打开：vim、less 或 TUI 会接管鼠标时，按住 Option 拖动仍能选中文字。配色变化会重建前端终端，再由服务端保留的输出恢复画面。
 
 ## 任务
 
@@ -139,7 +135,9 @@ PDF 的字节经 IPC 传给渲染进程，转成 blob URL 放进 `iframe`，用 
 |---|---|
 | ollupi-desktop `apps/desktop/src/renderer/src/domains/navigation.ts` | 屏幕、面板归属、打开与关闭 |
 | ollupi-desktop `apps/desktop/src/renderer/src/views/conversation/` | `SidePanel.tsx` 面板框架与宽度；`WorkspacePanels.tsx` 工作区面板的挑选；`FilesPanel.tsx` 文件树与预览；`EnvironmentPanel.tsx` 环境；`TerminalPanel.tsx` 终端；`TasksPanel.tsx`／`PlanSteps.tsx` 计划；`TodosPanel.tsx` 待办；`ContextPanel.tsx` 上下文；`PermissionsPanel.tsx` 会话权限 |
+| ollupi-desktop `apps/desktop/src/renderer/src/domains/files.ts`、`changes.ts` | 带环境的文件 RPC、`workspaceFile` HTTP 读取与 Git 动作 |
 | ollupi-desktop `apps/desktop/src/renderer/src/domains/todos.ts` | 待办 store、`todo/list` 与 `todo/changed` |
 | ollupi-desktop `apps/desktop/src/renderer/src/views/settings/PermissionEditor.tsx` | 权限编辑器 |
-| ollupi-desktop `apps/desktop/src/main/files.ts`、`changes.ts`、`terminal.ts` | 读工作区文件；git 操作；pty |
+| Ollupi `app/files.go`、`changes.go`、`terminals.go` | 在所选环境的 Sandbox 中读文件、运行 Git、管理服务端终端 |
+| Ollupi `gateway/workspacefiles.go`、`terminals.go` | 文件与 Git RPC、完整文件 HTTP 路由、终端 RPC 与 WebSocket |
 | ollupi-desktop `packages/core/src/context.ts`、`calls.ts` | 上下文计算；`currentPlan` |

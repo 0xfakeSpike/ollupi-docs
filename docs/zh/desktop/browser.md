@@ -2,7 +2,7 @@
 
 内置浏览器是应用自带的 Chromium 标签页，放在会话右侧，agent 和用户共用：agent 能打开网页、读内容、点击、粘贴、上传文件，用户看得到它在做什么，也能随时接手，比如登录一个 agent 进不去的站点。
 
-浏览器属于桌面端，不属于引擎。sidecar 只给出工具的名字和描述，把调用转发给主进程；主进程拥有全部 `WebContentsView`，agent 的动作由主进程里的 Playwright 读页面、执行，经进程内的 CDP 代理连到标签页，不开调试端口。agent 看的就是用户看的同一个页面，引擎不接触窗口。
+浏览器属于 Desktop 设备，不属于 Ollupi 或 Sandbox。Renderer 在网关 `initialize` 时声明这台 Mac 的 device id 与 `browser_*` 工具；主进程拥有全部 `WebContentsView`，agent 的动作由主进程里的 Playwright 读页面、执行，经进程内的 CDP 代理连到标签页，不开调试端口。agent 看的就是用户看的同一个页面，远端 Ollupi 也不会接触窗口。
 
 ## 标签页归属
 
@@ -22,7 +22,7 @@ interface Strip {
 
 **显示。** 同一时间最多一个标签页可见。`shown` 记录当前显示哪个会话、在哪块区域；`layAll` 把这个会话的 `active` 设为可见并放到指定位置，其余隐藏并给 0×0 的边界——只隐藏而不改尺寸的视图会继续在旧位置画。隐藏的标签页继续运行；面板跟着各自的会话切换，见[侧边面板](/zh/desktop/side-panels)。
 
-标签页只活在内存里，随窗口存在，不跨应用重启；后端重启不影响它们。
+标签页只活在主进程内存里，随 Desktop 进程存在，不跨应用重启；Ollupi 后端重启不影响它们。
 
 ## 视图的放置
 
@@ -38,22 +38,20 @@ void desktop.browser.place(thread, { x: r.left, y: r.top, width: r.width, height
 
 ```mermaid
 sequenceDiagram
-  participant E as 引擎
-  participant S as sidecar browser
-  participant P as 主进程端点
+  participant O as Ollupi
+  participant R as Renderer device domain
   participant B as AgentBrowser
-  E->>S: PermissionContent(click, ref)
-  S->>P: POST /describe
-  P->>B: describe(thread, action, args)
-  B-->>S: host, text
-  E->>S: Invoke(browser_click)
-  S->>P: POST /call
-  P->>B: call(thread, action, args)
-  B-->>S: text
-  S-->>E: 工具结果
+  O-->>R: item/changed 或 clientTool/list
+  R->>B: IPC describe(thread, action, args)
+  B-->>R: host, text
+  R->>O: clientTool/describe
+  O-->>R: item/changed(stage=call)
+  R->>B: IPC act(thread, action, args, match)
+  B-->>R: text / files / refusal
+  R->>O: clientTool/result
 ```
 
-端点是主进程在回环地址的随机端口上开的 HTTP 服务，后端启动之前就开好；地址和令牌经 `OLLUPI_BROWSER_URL`、`OLLUPI_BROWSER_TOKEN` 给 sidecar，令牌用 `timingSafeEqual` 比较。`/call` 回 `{text}`，`/describe` 回 `{host, text}`；400、401、404、405、500 都是工具错误；422 是 `Refusal`，`{error}` 是给 agent 看的文字，比如 ref 过期、没有打开的页面，它读到就能调整。sidecar 的 HTTP 超时 90 秒，够页面在动作之后加载完；主进程不回应时报 `the app does not answer`。
+Ollupi 把工具调用作为 device wait 记在会话日志里，不对 Desktop 发同步回调。在线时 Renderer 从 `item/changed` 看到；重连后用 `clientTool/list` 补回。需要按站点审批的动作先用 `clientTool/describe` 提交 host 和说明，执行时主进程再次核对 tab 仍在同一 host。结果用 `clientTool/result` 返回；连接断开时结果在内存里保留并在下一条连接发送，但动作不会重复执行。应用在动作中退出时，本地标记会让下一次连接报告“是否执行未知”，而不是冒险再做一次。
 
 ## 工具
 
@@ -101,6 +99,7 @@ sequenceDiagram
 ### 动作的实现
 
 - `navigate`：`normalize` 后 `loadURL`，没有标签页时新建；加载失败不算错，页面显示错误页。
+- `screenshot`：Playwright 在内存中生成 PNG，Desktop 把它作为 `clientTool/result.files` 返回；Ollupi 再保存到会话环境为 `browser` provider 保留的目录，并把实际路径追加到工具结果，不会在 Desktop 本机临时目录留下路径。
 - `click`：`page.getByRef(ref).click()`，先滚进视野，等它可见、可用、位置稳定、没被挡住，再发 CDP 鼠标事件。
 - `type`：输入框用 `fill`；contenteditable 不能 `fill`（会折掉换行、也清不空），先 `ControlOrMeta+A` 再 `Delete`，最后 `insertText`。`submit` 时补一个 `Enter`。
 - `press_key`：`page.keyboard.press`，键名按 Playwright（`Enter`、`PageDown`），可组合（`Control+A`）。
@@ -173,17 +172,18 @@ Electron 给每个页面一个 CDP 通道（`webContents.debugger`），Playwrig
 
 - 标签页不跨应用重启，窗口关掉就没了；草稿的标签页在会话建好后移交。
 - 同一时间只有一个会话的浏览器可见，其他会话的标签页还在跑，但尺寸是 0，动作要靠焦点模拟和尺寸覆盖才动得起来。
-- 只有当前显示的标签页能弹权限问题，后台标签页的请求直接被拒；`screenshot` 存在临时目录里的 PNG 不清理。
+- 只有当前显示的标签页能弹权限问题，后台标签页的请求直接被拒。
 - 调试端口全程不开，标签页只经进程内的 CDP 代理被 Playwright 操作。
 
 ## 代码位置
 
 | 位置 | 职责 |
 |---|---|
-| ollupi-desktop `sidecar/internal/browser/browser.go` | 工具定义和转发 |
+| ollupi-desktop `apps/desktop/src/shared/browserTools.ts` | Desktop 声明给 Ollupi 的工具目录、schema 与注解 |
+| ollupi-desktop `apps/desktop/src/renderer/src/domains/device.ts` | device wait、`clientTool/describe` 与 `clientTool/result` |
 | ollupi-desktop `apps/desktop/src/main/browser/browser.ts` | `AgentBrowser`：标签页、动作、粘贴、快照、权限、分区 |
 | ollupi-desktop `apps/desktop/src/main/browser/playwright.ts`、`cdp.ts` | `Pages` 加载连接 Playwright、动作期间唤醒；`TabsOverCDP` 把标签页拼成 CDP 浏览器 |
-| ollupi-desktop `apps/desktop/src/main/browser/endpoint.ts` | 回环 HTTP 端点与令牌 |
+| ollupi-desktop `apps/desktop/src/main/ipc.ts`、`preload/index.ts` | Renderer 到主进程的 describe / act IPC |
 | ollupi-desktop `apps/desktop/src/main/browser/address.ts` | `START_PAGE`、`normalize`、`typedPage` |
 | ollupi-desktop `apps/desktop/src/main/browser/permissions.ts` | 三类问法与记住的答案 |
 | ollupi-desktop `apps/desktop/src/main/browser/history.ts`、`bookmarks.ts`、`suggest.ts`、`file.ts` | 历史、收藏、地址栏补全、JSON 文件的安全读写 |

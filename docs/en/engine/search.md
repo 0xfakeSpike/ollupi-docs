@@ -16,3 +16,10 @@ The full page covers:
 - Two ways into memory search
 - The desktop app
 - Known limits
+
+Supplying `workspaceId` restricts sessions, messages and scheduled jobs to
+that workspace, and searches memories from that workspace plus global memory.
+Omitting it searches every current workspace owned by the user and all of the
+user's memories. Current threads always have a workspace; an omitted project
+at thread creation is represented by the selected environment's scratch
+workspace, not by a separate "general" thread scope.

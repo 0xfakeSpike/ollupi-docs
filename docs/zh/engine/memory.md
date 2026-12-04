@@ -1,6 +1,6 @@
 # 记忆
 
-记忆（memory）让 agent 在不同会话之间记住用户的偏好、项目的决定和验证过的事实。`extract` 包在后台从刚结束的轮次（turn）里提炼出笔记，会话第一次调用模型前载入一份快照，其余的由模型用 `memory_search` 按需查。每个用户有两个开关：记忆（`memory`）决定用不用、学不学，学习（`learn`）只决定学不学。
+记忆（memory）让 agent 在不同会话之间记住用户的偏好、项目的决定和验证过的事实。`extract` 包在后台从刚结束的轮次（turn）里提炼出笔记，会话第一次调用模型前载入一份快照，其余的由模型用 `memory_search` 按需查。每个用户有两个开关：记忆（`memory`）决定用不用、学不学，学习（`learn`）只决定学不学；提炼用哪个模型则由用户设置 `learnModel` 从当前部署目录中选择。
 
 ## 为什么这样设计
 
@@ -10,7 +10,7 @@
 - **每次改动都要指向这次看到的证据。** 新增、更新、退休都至少要引用一条这一轮的证据，模型不能凭空写记忆；输出里任何一条操作不合格，这一轮整轮作废、稍后重试，不会只写进一半。提示词还要求区分"用户要求过"和"工具证据验证过"。见[校验操作](#校验操作)。
 - **用户的修改优先于模型。** 用户改过的条目，提炼改不了也退休不了；用户遗忘的条目清空内容但保留来源，这些来源变成屏蔽名单，同一批证据不能再生成记忆。见[用户编辑保护](#用户编辑保护)。
 - **一个会话一份快照，压缩后才刷新。** 快照存成条目，之后每次请求原样复用，请求前缀不变，服务商的前缀缓存才能命中。见[设计决策 14](/zh/reference/decisions#_14-记忆快照与稳定前缀)。
-- **范围按内容分三层。** 关于用户本人的偏好和事实可以是全局的，项目的决定和流程只留在本地。这样一个项目的约定不会带进另一个项目。
+- **范围分成全局和工作区。** 关于用户本人的偏好和事实可以是全局的，项目的决定和流程只留在当前工作区；没有显式项目的会话也属于环境自带的 scratch 工作区。这样一个项目的约定不会带进另一个项目。
 - **记忆存原文，脱敏只在模型边界。** 提炼请求和普通模型调用一样先脱敏，记忆表里存还原后的原文，没有另一道自己的凭据过滤。见[设计决策 15](/zh/reference/decisions#_15-脱敏只在模型边界)。
 - **关掉就是跳过，不是攒着。** 关着开关时结束的轮次直接越过，以后打开也不补学，开关的含义在任何时刻都一样清楚。
 
@@ -18,23 +18,23 @@
 
 ::: info 演进
 - 召回时机：最早每次迭代都召回，`c14c9da` 改成每轮第一次模型调用前召回，`e5dbf12` 改成每个会话一份快照、压缩后刷新。
-- 三层范围来自 `cce6f5f`。
+- `cce6f5f` 最初加入 `global`、`general`、`workspace` 三层范围；migration 0024 引入 scratch 工作区后，把旧 `general` 记忆迁到用户首环境的 scratch 工作区，并把当前范围收敛为两种。
 - 提炼请求曾把原始个人数据发出去，`aec429e` 让它和普通模型调用一样先脱敏；记忆原来有一道自己的凭据过滤，`8caf728` 删掉了。
 :::
 
 ## 两个开关
 
-记忆的开关分三处：
+两个功能开关和学习模型选择都在用户设置里：
 
 | 开关 | 在哪 | 关掉时 |
 | --- | --- | --- |
-| 记忆模型 | `host.Config.Memory`（`*llm.Model`） | 为空时不起提炼，没有任何轮次被学习；召回和搜索照常用已有的记忆 |
+| 学习模型 | 用户设置 `learnModel`（`account.Settings.LearnModel`） | 为空时提炼器仍读取结束轮次并推进游标，但不调用模型、不产生模型提炼的改动；召回和搜索照常使用已有记忆 |
 | 记忆 | 用户设置 `memory`（`account.Settings.Memory`） | 不召回、不提供 `memory_search`，结束的轮次被越过、不学习 |
 | 学习 | 用户设置 `learn`（`account.Settings.Learn`） | 结束的轮次被越过、不学习；已有的记忆照常召回和搜索 |
 
-两个用户开关用 `settings/update` 改（`memory`、`learn`、`redaction` 至少给一个），`settings/read` 和 `settings/changed` 带着它们，见[设置](/zh/integrate/protocol/settings)。新用户两者都开着；`learn` 加进来时，已有用户的 `learn` 也都是开着的。
+这些字段用 `settings/update` 改；同一方法也接受 `redaction` 和会话默认模型 `model`，至少要给其中一个字段。非空的 `learnModel` 必须能在当前部署目录中找到，空字符串表示不选学习模型。`settings/read` 和 `settings/changed` 都带着这些设置，见[设置](/zh/integrate/protocol/settings)。新用户的 `memory`、`learn` 都开着；`learn` 加进来时，已有用户的 `learn` 也都是开着的。
 
-"不提供 `memory_search`"是靠权限层做的：`memory` 关掉时，用户这一层的 `Layer()` 把 `memory` 提供者整个去掉。"被越过"由提炼做：它读到用户的 `memory` 或 `learn` 关着时，把游标直接推过这些已结束的轮次。所以关掉期间结束的轮次永远不会被学到；重新打开后，只学打开之后结束的轮次。
+"不提供 `memory_search`"是靠权限层做的：`memory` 关掉时，用户这一层的 `Layer()` 把 `memory` 提供者整个去掉。"被越过"由提炼做：它读到用户的 `memory` 或 `learn` 关着时，把游标直接推过这些已结束的轮次。所以关掉期间结束的轮次永远不会被学到；重新打开后，只学打开之后结束的轮次。两个开关开着但 `learnModel` 为空时，提炼器逐轮取证据并按成功读取推进游标，只是不发出模型请求。
 
 ::: info 演进
 原来两件事是宿主配置 `memory.Options` 里的两个开关：`Generate` 管提炼、`Use` 管快照和 `memory_search`。`3580e6f` 把开关搬进每个用户的设置，只剩一个 `memory`；`e451d91` 加了 `learn`，让用户能停止学习而继续用已有的记忆。
@@ -45,7 +45,7 @@
 | 字段 | 取值 |
 | --- | --- |
 | `kind` | `preference`、`decision`、`fact`、`procedure` |
-| `scope` | `global`、`general`、`workspace` |
+| `scope` | `global`、`workspace` |
 | `status` | `active`、`retired`、`forgotten` |
 
 范围（`memory.Place`：`Scope` 加 `Workspace`）决定一条记忆在哪里可见：
@@ -53,16 +53,15 @@
 | 范围 | 含义 | 可见于 |
 | --- | --- | --- |
 | `global` | 关于用户本人的，每个会话都成立 | 所有会话 |
-| `general` | 不属于任何工作区的会话 | 不在工作区的会话 |
 | `workspace` | 某个工作区 | 这个工作区的会话 |
 
-一个会话自己的范围由 `memory.Local(workspace)` 算出：有工作区就是那个工作区，没有就是 `general`；全局范围是 `memory.GlobalPlace`。
+当前会话总有工作区：没有显式选择项目时实际使用所选环境的 scratch 工作区。会话自己的范围是 `memory.Local(thread.Workspace)`，全局范围是 `memory.GlobalPlace`。旧版的 `general` 只表示迁移前“不属于工作区”的会话；migration 0024 已把这类记忆迁到用户首环境的 scratch 工作区，当前 `memory.Scopes` 和协议都不再接受它。
 
 提炼时只有 `preference` 和 `fact` 能写成全局。默认写到这一轮所在的范围，模型明确写 `"scope":"global"` 才放到全局；其他类型的 `add` 写了全局时被改回本地。用户手动移动不受这条限制。
 
 ### 与技能的边界
 
-技能（skill）是用户按角色装在 `host.Config.SkillsDir` 下的文件和资源，列在系统提示词的 `# AVAILABLE SKILLS` 里，模型用 `activate_skill` 载入；记忆是模型从轮次里提炼出来的笔记，模型只有 `memory_search` 一条读的路径，没有写记忆的工具。`procedure` 类记忆是文字流程，不会变成技能，也不会写进技能目录——对工作区工具来说那个目录是只读的。技能的完整机制见[技能与 MCP](/zh/engine/skills-mcp)。
+技能（skill）是按用户、角色保存到 SQLite 的包；系统提示词列出可用技能，模型用 `activate_skill` 和 `read_skill_resource` 载入，环境需要文件时再物化到 `.ollupi/skills/<name>`。记忆则是模型从轮次里提炼出来的笔记，模型只有 `memory_search` 一条读的路径，没有写记忆的工具。`procedure` 类记忆是文字流程，不会变成技能包。技能的完整机制见[技能与 MCP](/zh/engine/skills-mcp)。
 
 ## 表结构
 
@@ -75,7 +74,7 @@
 | `id` | 主键 |
 | `user_id` | 所属用户 |
 | `scope`、`workspace_id` | 范围。检查约束：`scope = 'workspace'` 当且仅当 `workspace_id <> ''` |
-| `origin_workspace_id` | 全局记忆来自哪个工作区。检查约束：只有 `global` 才能非空 |
+| `origin_workspace_id` | 全局记忆来自哪个工作区。检查约束：`global` 当且仅当它非空；工作区记忆必须为空 |
 | `topic` | 规范化的主题：小写，空白压成一个空格 |
 | `kind`、`text`、`status` | 类型、内容、状态 |
 | `user_edited` | 用户改过 |
@@ -96,7 +95,7 @@
 
 ## 提炼流程
 
-`host.New` 在配了记忆模型时用 `extract.New` 创建提炼器，`Host.Run` 把它和调度器、定时任务一起跑。
+`host.New` 总是用 `extract.New` 创建提炼器，`Host.Run` 把它和调度器、定时任务一起跑。提炼器按用户读取 `Settings.LearnModel`，再到部署目录中解析模型；没有匹配模型时也不会阻止宿主启动。
 
 ```mermaid
 flowchart TD
@@ -106,10 +105,13 @@ flowchart TD
   D -- "memory 或 learn 关着" --> S["游标越过这些轮次"]
   D -- "开着" --> E{"到重试时间"}
   E -- "没到" --> T["定时器到点再标脏"]
-  E -- "到了" --> F["取最早的一轮，按预算切片，逐片调用模型、校验、合并"]
+  E -- "到了" --> M{"learnModel 在当前部署目录中"}
+  M -- "为空或没有匹配" --> N["读取这一轮，不调用模型，推进游标"]
+  M -- "有匹配" --> F["取最早的一轮，按预算切片，逐片调用模型、校验、合并"]
   F -- "失败" --> X["记失败，延后或跳过"]
   F -- "成功" --> G["一个事务：写记忆、推进游标"]
   G --> C
+  N --> C
   S --> C
 ```
 
@@ -142,7 +144,7 @@ flowchart TD
 
 ### 预算
 
-提炼预算是 `min(12000, 记忆模型的输入上限)` token，低于 8192 时 `extract.New` 报错，`host.New` 跟着失败，保证一条证据总放得下。
+选中学习模型后，提炼预算是 `min(12000, 模型的输入上限)` token。低于 8192 时这一轮记录一次 `model_request` 失败并进入重试，而不是让 `extract.New` 或 `host.New` 失败；8192 的下限保证一条证据总放得下。
 
 `memory.Split` 把一轮的证据按顺序装进若干片，每片加上提示词不超过预算；一轮的证据多时就是几次模型调用。
 
@@ -159,7 +161,7 @@ flowchart TD
 
 ### 调用模型
 
-载荷是一个 JSON 对象：`scope`、`workspaceId`、`threadId`、`turnId`、`turnStatus`、`turnError`、`facts`（每条 `source`、`at`、`data`）、`existing`。用户打开了脱敏时先[脱敏](/zh/engine/redaction)，模型返回的主题和内容再还原。调用限时 2 分钟，不带工具，用 `host.Config.ClientFor` 给这个用户的客户端（没配时用部署的连接）。返回里有工具调用、或结束原因不是 `stop`，都算 `invalid_response`。
+载荷是一个 JSON 对象：`scope`、`workspaceId`、`threadId`、`turnId`、`turnStatus`、`turnError`、`facts`（每条 `source`、`at`、`data`）、`existing`。用户打开了脱敏时先[脱敏](/zh/engine/redaction)，模型返回的主题和内容再还原。调用限时 2 分钟，不带工具。`Settings.LearnModel` 先在部署目录中解析成模型和连接，默认使用该部署连接的客户端；嵌入方配置了 `host.Config.ClientFor` 时，可按用户覆盖客户端。返回里有工具调用、或结束原因不是 `stop`，都算 `invalid_response`。
 
 系统提示词 `memory.Instructions` 规定了提炼标准：
 
@@ -233,7 +235,7 @@ flowchart TD
 
 遗忘保留 `sources` 是有意的：这些来源变成屏蔽名单，同一批证据不能再生成记忆。已遗忘的记忆不能编辑和移动。遗忘后 `topic` 仍占着唯一索引，所以同范围同主题的 `add` 被跳过。
 
-移动时全局记忆回到 `origin_workspace_id` 对应的范围（为空时回到 `general`），本地记忆变全局时记下来源工作区。目标范围已有同主题时拒绝。不合规的改动报 `invalid memory change`，网关映射成 `-32602`。
+移动时全局记忆回到 `origin_workspace_id` 对应的工作区，本地记忆变全局时记下来源工作区。当前约束要求每条全局记忆都有来源工作区；migration 0024 已给旧全局记忆补上用户首环境的 scratch 工作区。目标范围已有同主题时拒绝。不合规的改动报 `invalid memory change`，网关映射成 `-32602`。
 
 ## 快照
 
@@ -241,7 +243,7 @@ flowchart TD
 
 `run` 在每次调用模型之前检查（`Runner.recall`）：
 
-1. 轮次的角色要召回（`Role.Recalls`，`agent` 包里的每个角色都是 `true`，从主 agent 到浏览器子 agent），用户的 `memory` 要开着。
+1. 轮次的角色要召回（`Role.Recalls`，当前主 agent 和 `general`、`explore`、`verify` 子 agent 都是 `true`），用户的 `memory` 要开着。
 2. 从这个会话的条目往回找：先遇到 `memoryContext` 就不再召回；先遇到压缩（`contextCompaction`）或找到头都没有，就召回。
 3. 召回读全局和这个会话范围的记忆，算出文本；文本不为空才追加一条 `memoryContext` 条目，然后下一步再调用模型。
 
@@ -307,6 +309,7 @@ flowchart TD
 
 - **新记忆要等压缩才进快照。** 一个会话有了快照之后，只在每次压缩后重新加载，会话进行中提炼出的记忆在此之前只能靠 `memory_search` 查到。见[快照](#快照)。
 - **关掉期间的轮次永远学不到。** `memory` 或 `learn` 关着时游标越过结束的轮次，重新打开不补学。见[两个开关](#两个开关)。
+- **没有学习模型的轮次也不会补学。** `learnModel` 为空时提炼器仍读过结束轮次并推进游标，只是不调用模型；以后选中模型不会回头补学这些轮次。
 - **提炼按用户串行。** 脏用户一个一个处理，一个用户要学完他积压的全部轮次才轮到下一个，每次模型调用最长 2 分钟。按代码推断，一个积压很多的用户会让其他用户的提炼等很久；用户数多时的提炼吞吐没有测过。
 - **库出错会停下整个宿主。** 提炼读写库出错时 `Extractor.Run` 返回错误，它和调度器、定时任务在 `Host.Run` 的同一个 errgroup 里，按代码推断会让 `Host.Run` 整体返回。
 - **提炼的用量没有记录。** 提炼不属于任何轮次，也不写 `ModelResponded` 条目，所以不进 `usage` 表，见[用量](/zh/engine/models#用量)。
@@ -330,9 +333,9 @@ flowchart TD
 | ollupi | `run/model.go` | 调用模型前召回、写 `memoryContext` 条目 |
 | ollupi | `prompt/transcript.go`、`prompt/window.go` | 快照放在消息最前面、`MemoryBudget`、上下文统计 |
 | ollupi | `agent/agent.go` | 角色的 `Recalls` |
-| ollupi | `account/account.go` | `Settings.Memory`、`Settings.Learn`、关掉记忆时去掉 `memory` 提供者 |
+| ollupi | `account/account.go` | `Settings.Memory`、`Settings.Learn`、`Settings.LearnModel`；关掉记忆时去掉 `memory` 提供者 |
 | ollupi | `app/memory.go`、`app/settings.go` | 记忆的列出、状态、编辑、移动、遗忘、全局搜索；开关的修改 |
 | ollupi | `store/sqlite/memories.go` | `memories`、`memory_state` 两张表的读写，已结束轮次的读取 |
 | ollupi | `store/sqlite/migrations/0001_init.sql`、`0003_learn.sql` | 表结构；`settings.learn` |
-| ollupi | `host/host.go` | `Config.Memory`、创建提炼器 |
+| ollupi | `host/host.go`、`host/models.go` | 创建提炼器；从部署目录和用户的 `LearnModel` 解析学习模型与客户端 |
 | ollupi | `gateway/owned.go`、`gateway/wire.go` | `memory/*` 方法、`MemoryStatus`、`settings/update` |

@@ -1,10 +1,10 @@
 # 开发历程
 
-这一页按时间讲 Ollupi 发生了什么：从哪个提交开始，有哪几次方向性转变，两个仓库各自怎么走。取舍的理由在 [设计决策](/zh/reference/decisions)，这里只讲顺序。
+这一页按时间讲 Ollupi 发生了什么：从哪个提交开始，有哪几次方向性转变，三个运行时仓库各自怎么走。取舍的理由在 [设计决策](/zh/reference/decisions)，这里只讲顺序。前十节保留的是截至 2026-11-18 的历史记录；最后一节和“当前边界”重新核对到 2026-12-04。
 
-引用约定：引擎（ollupi）的提交直接写哈希，如 `acfb8e4`；桌面端（ollupi-desktop）的提交写成 `desktop@563a633`。
+引用约定：引擎（ollupi）的提交直接写哈希，如 `acfb8e4`；桌面端（ollupi-desktop）的提交写成 `desktop@563a633`；Mac runner（ollupi-sandbox-macos）的提交写成 `runner@71716f3`。
 
-**提交时间线**。阶段列的一到十对应下面十节，「桌面」表示该提交在 ollupi-desktop。桌面端的行只统计到 11-14，之后没有重新核对。
+**提交时间线**。阶段列的一到十一对应下面各节；“桌面”表示 ollupi-desktop，“runner”表示 ollupi-sandbox-macos。前十阶段是历史截面，十一阶段记录当前三组件边界的形成。
 
 | 日期 | 提交 | 阶段 | 发生了什么 |
 |---|---|---|---|
@@ -53,6 +53,18 @@
 | 2026-11-18 | `58d2b37` | 十 | 第一次打开时导入旧引擎的库；`v0.16.1` 打在随后的 `60761ae` 上 |
 | 2026-11-18 | `dd262c1` | 十 | 按依赖划出四条包边界；`v0.17.0` 打在合并 `60601c0` 上 |
 | 2026-11-18 | `e451d91` | 十 | 学习开关和记忆开关分开；`v0.17.1` |
+| 2026-11-19 | `a623cb0` | 十一 | 可后台运行的工具调用回归，结果作为报告写回原轮次 |
+| 2026-11-20 | `ee39d2c` | 十一 | 加入可选的跨项目 hub |
+| 2026-11-24 | `00fd45a`、`d1211d1` | 十一 | SQLite 改成四读连接池与一条串行写队列，提交事件按序发布 |
+| 2026-11-25 | `c94e0ee` | 十一 | 回答与思考统一使用 `item/delta` 流式通知 |
+| 2026-11-26 | `b0bb9dc` | 十一 | 子 agent 收敛为 general、explore、verify 三种能力角色 |
+| 2026-11-28 | `6899bd6` | 十一 | Desktop 本地后端与 `ollupi serve` 共用一套服务端装配 |
+| 2026-11-29 | `desktop@23de414` | 桌面 | Desktop 只连接 Ollupi 服务，浏览器以本机设备工具运行 |
+| 2026-11-30 | `a616c73`、`733719a` | 十一 | 仓库工作区、外部 Mac provider、统一 provider 设置与持久化 root |
+| 2026-11-30 | `13b40b5`、`cdd4468` | 十一 | provider 管理 GitHub checkout；发布 Linux amd64/arm64 引擎镜像 |
+| 2026-11-30 | `7a3d110`、`29183df` | 十一 | 从独立 `deployment.sqlite` 加载 Cloudflare 与部署配置 |
+| 2026-11-30 | `runner@71716f3` | runner | 发布支持受管工作区的独立 macOS Seatbelt runner |
+| 2026-11-30 | `desktop@68ac7a2` | 桌面 | Desktop `v0.8.17-beta.40` 使用部署数据库 |
 
 ## 一、开端：一个 Go 库（10-17 – 10-23）
 
@@ -144,6 +156,16 @@
 
 其余是整理：`dd262c1` 按依赖划出四条包边界，`efda360` 删掉没人用或从没生效的代码；`983d0cf`、`52bed6b`、`65abef3`、`09369b0` 把 shell 解析、glob 与 `.gitignore` 匹配、网页转 Markdown、沙箱代理换成成熟的库；`3f1792a` 等把身兼数职的函数拆开；`08062cd`、`66fb39b`、`04c3295` 给名字定下单一含义（`user` 包改名 `account`，定时任务在代码里叫 cron job）。合并 `60601c0` 打出 `v0.17.0`。最后 `e451d91` 把学习开关和记忆开关分开，`v0.17.1` 打在这里。
 
+## 十一、从日志引擎到三个独立组件（11-19 – 11-30）
+
+11-19 的 `a623cb0` 让声明支持后台的工具调用重新进入独立工具队列，结果作为报告交回原轮次；11-20 的 `ee39d2c` 加入可选 hub。11-24 的 `00fd45a`、`d1211d1` 改写了存储并发：四个读连接并行查询，一条写队列串行提交，提交成功后事件按 seq 发布。旧的 v0.18.0 单连接基准因此只能作为历史数据，不能代表当前实现。`b625f02` 又给流式增量加 offset。
+
+11-25 的 `c94e0ee` 让回答与思考共用一条 `item/delta` 通知；11-26 的 `b0bb9dc` 撤掉短暂存在的八种按工作类型划分的子 agent，改成 general（能行动和修改）、explore（只读找证据）与 verify（只读验收）三种能力边界。历史章节里出现的 browser、design、codebase、frontend、backend、writing、research 是当时事实，不是当前角色清单。
+
+11-28 的 `6899bd6` 把 Desktop 本地后端和 `ollupi serve` 收进同一套服务端装配，随后设备工具把浏览器能力放回客户端。Desktop beta.33 起只连接 Ollupi 服务；beta.36 把本地引擎与 Mac runner 拆成两个进程；beta.40 使用部署数据库。原来“Electron + Go sidecar”的描述只属于早期历史。
+
+11-30 的一组提交形成当前执行边界：`a616c73` 加仓库工作区和外部 Mac provider，`733719a` 统一 provider 设置并持久化 workspace root，`13b40b5` 让 provider 管理 GitHub checkout，`cdd4468` 发布 Linux amd64/arm64 引擎镜像，`7a3d110` 从 SQLite 加载 Cloudflare 连接，`29183df` 把部署配置放进独立的 `deployment.sqlite`。同日第三个仓库以 `runner@71716f3` 发布独立 macOS Seatbelt runner，既可由 Desktop 打包启动，也可作为带 token 和 TLS 的局域网/远程服务运行。
+
 ## 转折点
 
 理由见末列。
@@ -164,9 +186,13 @@
 
 同等级但发生在一天内的还有一次：`30f586b`（11-05）把工具改成经 `sandbox.Box`，见 [决策 20](/zh/reference/decisions#_20-seatbelt-沙箱)；它和 `4b549e1` 属于同一次转向，所以没有单独成行。
 
-## 双仓库的节奏与现状
+## 历史快照：早期双仓库的节奏（截至 2026-11-18）
 
-### 桌面端如何跟随引擎
+::: warning 历史资料
+本节保留当时如何核对 sidecar 依赖与仓库规模的方法。它统计的是 2026-11-08 至 11-18 的旧架构，不可用来判断当前版本、当前仓库数量或当前 Desktop/runner 边界；当前状态见下一节。
+:::
+
+### 当时桌面端如何跟随引擎
 
 本节桌面端的数字统计到 2026-11-08，之后没有重新核对；引擎的数字统计到 `v0.17.1`。
 
@@ -182,7 +208,7 @@
 
 一次事故来自这个绑定：`0.7.8` 通过本地 `go.work` 带上了未发布的引擎，界面没有对应契约，`desktop@93d828f`（11-02）之后发版构建改用 `GOWORK=off`，见 [决策 11](/zh/reference/decisions#_11-sidecar-形态)。
 
-### 现状
+### 当时的现状（历史）
 
 - 引擎最新提交 `e451d91`（2026-11-18），`v0.17.1` 指向同一提交；`go.mod` 里没有版本号，版本只由 tag 表达。
 - 桌面端（截至 2026-11-08）：最新提交 `desktop@2098a4c`，`apps/desktop/package.json` 是 `0.7.24`，sidecar 钉 `github.com/0xfakeSpike/ollupi v0.11.2`。
@@ -208,3 +234,13 @@ git log --pretty=format:'%s' | grep 'Run on ollupi'
 ```
 
 两处易读错：`git log | wc -l` 比实际少 1（最后一行没有换行），计数用 `git rev-list --count`；`git show --stat` 的行数是那次提交的增删，不是现在的规模。
+
+## 当前三仓库边界（2026-12-04）
+
+| 仓库 | 当前点位 | 责任 |
+|---|---|---|
+| `ollupi` | `v0.35.14` | Go 引擎与服务端、协议、存储、调度和 sandbox provider 编排；另发布 Linux amd64/arm64 容器 |
+| `ollupi-desktop` | `v0.8.17` | Electron 客户端与本地/远程编排器；本地模式分别启动打包的引擎和 Mac runner |
+| `ollupi-sandbox-macos` | 当前 `main` | 独立 macOS Seatbelt runner，支持固定任务根与 provider 管理的工作区 |
+
+当前内置执行路径包括 Mac runner 与 Cloudflare provider。独立引擎部署把 sandbox endpoint 和凭据放在 `<home>/data/deployment.sqlite`；文件本身限制权限，但 token 并没有应用层加密。凡是写着“没有云 provider”“SQLite 只有一个连接”“八种子 agent”或“Desktop 由 Go sidecar 承载后端”的段落，都只能按它标注的历史时间理解。

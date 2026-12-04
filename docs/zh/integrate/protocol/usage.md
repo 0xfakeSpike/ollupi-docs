@@ -1,6 +1,6 @@
 # 用量
 
-用量记的是模型消耗的 token：每一次模型回复一行，按天、按工作区、按模型汇总成客户端能画的表。用 `usage/query` 读，没有写入方法——行由引擎从会话日志里算出来，客户端只能查。
+用量记的是模型消耗的 token：每一次模型回复一行，按天、工作区、提供方、连接或模型汇总成客户端能画的表。用 `usage/query` 读，没有写入方法——行由引擎从会话日志里算出来，客户端只能查。
 
 ```jsonc
 // 请求：最近七天，按天
@@ -9,7 +9,7 @@
   "groupBy":"day","offsetMinutes":480}}
 // 结果
 {"jsonrpc":"2.0","id":9,"result":{"data":[
-  {"key":"2026-11-20","inputTokens":184320,"cachedInputTokens":150210,
+  {"key":"2026-11-20","calls":12,"inputTokens":184320,"cachedInputTokens":150210,
    "cacheWriteInputTokens":12900,"outputTokens":9320}
 ]}}
 ```
@@ -20,6 +20,7 @@
 
 | 字段 | 含义 |
 |---|---|
+| `calls` | 这个桶里有多少次模型回复或压缩调用 |
 | `inputTokens` | 这次请求的输入 token |
 | `cachedInputTokens` | 其中命中提示缓存的输入 token，已经算在 `inputTokens` 里 |
 | `cacheWriteInputTokens` | 这次请求写进缓存的输入 token |
@@ -39,20 +40,22 @@
 |---|---|---|---|
 | `from` | `string` | 是 | RFC 3339，闭区间起点 |
 | `to` | `string` | 是 | RFC 3339，开区间终点；必须晚于 `from` |
-| `groupBy` | `string` | 是 | `day`、`workspace` 或 `model` |
+| `groupBy` | `string` | 是 | `day`、`workspace`、`provider`、`connection` 或 `model` |
 | `offsetMinutes` | `integer` | 否 | 按天分组时，一天从几点开始；东经为正，范围 -1440 到 1440，默认 0（UTC） |
 
 返回 `{data: UsageRow[]}`，按 `key` 升序，没有数据时是空数组。区间是半开的：`[from, to)`，恰好落在 `to` 的那一次调用不算。
 
-### 三种分组
+### 五种分组
 
 | `groupBy` | `key` 是什么 |
 |---|---|
 | `day` | `YYYY-MM-DD`，按 `offsetMinutes` 换算后的日历日 |
-| `workspace` | 工作区 `id`；不属于任何工作区的会话（general）是空字符串 |
-| `model` | 模型 `id`，如 `claude-sonnet-4-5` |
+| `workspace` | 工作区 `id`；当前新记录总是非空，包括 scratch 工作区。空字符串只可能来自引入 scratch 工作区前保留下来的历史用量行 |
+| `provider` | 提供方 ID；`provider` 字段也带同一 ID |
+| `connection` | `key` 是模型名，`provider` 是提供方 ID；两者组成 `<provider>/<model>`，不会把不同提供方的同名模型合并 |
+| `model` | 模型名；跨提供方合并同名模型，`provider` 不出现 |
 
-`offsetMinutes` 只影响按天分组，按工作区和按模型分组时忽略。客户端要显示自己时区里的"今天"，就传本地的 UTC 偏移（例如北京 480）；不传就是 UTC 的日界。
+`offsetMinutes` 只影响按天分组，其他分组时忽略。客户端要显示自己时区里的"今天"，就传本地的 UTC 偏移（例如北京 480）；不传就是 UTC 的日界。
 
 按天分组的边界在 SQL 里用 `strftime('%Y-%m-%d', at, '<offset> minutes')` 算，`at` 存的是 UTC。所以跨时区的两个客户端查同一天，会得到不同的分组。
 
@@ -66,16 +69,16 @@
 
 ## 错误与边界
 
-- `groupBy` 不是三种之一、`from`/`to` 缺失、`from` 不早于 `to`、`offsetMinutes` 超出 ±1440：都是 `invalidParams`。
+- `groupBy` 不是五种之一、`from`/`to` 缺失、`from` 不早于 `to`、`offsetMinutes` 超出 ±1440：都是 `invalidParams`。
 - 用量按用户隔离：只能查自己的行，别人的会话和模型不会出现在结果里。
-- 分组结果只给 `key` 和四个数，没有排名、没有百分比、没有上一周期对比；要这些由客户端自己算。
+- 分组结果给 `key`、可选的 `provider`、`calls` 和四个 token 数，没有排名、百分比或上一周期对比；要这些由客户端自己算。
 
 ## 代码位置
 
 | 路径 | 职责 |
 |---|---|
 | `usage/usage.go` | 后台记录器：听 feed、按会话补行、全量扫、30 秒重试、256 条一页 |
-| `store/sqlite/usage.go` | `usage` 表读写；按三种方式分组汇总；时间区间 `[from, to)` |
+| `store/sqlite/usage.go` | `usage` 表读写；按五种方式分组汇总；时间区间 `[from, to)` |
 | `store/sqlite/migrations/0011_usage.sql` | 表结构、索引，以及 `modelResponded` 条目的部分索引 |
 | `app/usage.go` | `App.Usage`：校验 `groupBy`、`from`/`to`、`offsetMinutes` |
 | `gateway/owned.go` | `usage/query` |

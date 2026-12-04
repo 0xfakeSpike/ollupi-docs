@@ -100,6 +100,8 @@ const sections: Record<string, Group[]> = {
         { en: 'Permissions', zh: '权限', link: 'integrate/protocol/permissions' },
         { en: 'Workspaces and environments', zh: '工作区与执行环境', link: 'integrate/protocol/workspaces' },
         { en: 'Models, tools and MCP', zh: '模型、工具与 MCP', link: 'integrate/protocol/models-tools' },
+        { en: 'Users and presence', zh: '身份与在场时间', link: 'integrate/protocol/users-presence' },
+        { en: 'Devices and client tools', zh: '设备与客户端工具', link: 'integrate/protocol/devices' },
         { en: 'Scheduled tasks', zh: '定时任务', link: 'integrate/protocol/cron' },
         { en: 'Memory', zh: '记忆', link: 'integrate/protocol/memory' },
         { en: 'Search', zh: '搜索', link: 'integrate/protocol/search' },

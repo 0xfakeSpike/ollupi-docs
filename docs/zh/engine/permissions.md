@@ -61,7 +61,7 @@ agent 的每个工具调用在写进对话日志时就已经判定：直接运�
 | `edit_file`、`edit_file(*)` | 这个工具的所有调用 |
 | `run_command(git status)` | 内容完全等于 `git status` |
 | `run_command(git:*)`、`run_command(git *)` | `git`，或 `git` 后接空格和任意内容 |
-| `read_file(src/*)` | 相对项目根的路径以 `src/` 开头，`*` 跨目录；不在工作区的会话里路径是绝对路径，见[工作区](/zh/engine/workspace#工具怎样用工作区) |
+| `read_file(src/*)` | 相对项目根的路径以 `src/` 开头，`*` 跨目录；scratch 工作区没有持久化的项目根，工具为这类调用显示绝对路径，见[工作区](/zh/engine/workspace#工具怎样用工作区) |
 | `web_fetch(example.com)` | 主机名 |
 
 `*` 编译成 `.*`，可以跨 `/` 和换行，结尾的 `:*` 或空格加 `*` 表示后面的部分可有可无；命令的说明符只把第一个词转小写，其余大小写敏感，路径和主机名的内容整体小写（`Content.Folded`）。空说明符、缺右括号、工具名为空或含空格和括号都报错；工具没有内容（`Spec.Content` 为空）就不能写说明符，MCP 工具都属此类。
@@ -84,7 +84,7 @@ agent 的每个工具调用在写进对话日志时就已经判定：直接运�
 | 工作区 | `account.Workspace.Settings` | `workspaces.settings` | `workspace/updatePermissions` |
 | 会话 | `account.Thread.Settings` | `threads.settings` | `thread/updatePermissions` |
 
-会话不在工作区里时没有工作区这一层。`policy.Resolve` 按顺序合并：策略取最后一个非空的，四组规则各自取并集去重；deny 先判定，所以下层能加规则，去不掉上层的 deny。`host.New` 给部署层补上默认策略 `on-request`。
+当前每个会话都有工作区；没有显式项目时使用所选环境的 scratch 工作区，所以工作区设置和“这个工作区的提供方”层仍然存在。`policy.Resolve` 按顺序合并：策略取最后一个非空的，四组规则各自取并集去重；deny 先判定，所以下层能加规则，去不掉上层的 deny。`host.New` 给部署层补上默认策略 `on-request`。
 
 层上还能限定工具（`policy.Layer` 的 `Providers`、`Without`，不存库），例如通用子 agent 去掉派生子 agent 和定时任务的工具。工具要每一层都留着（`policy.Kept`）、在宿主的 `Allowlist` 里、且没被不带说明符的 deny 去掉，才发给模型。子 agent 用自己的会话层和工作区：创建时从父会话拷贝一份会话设置和工作区（`run/tools.go` 的 `launch`），之后各管各的。修改由 `policy.Validate` 校验，失败返回 `policy.ErrInvalidSettings`（`-32602`）。
 
@@ -104,7 +104,7 @@ agent 的每个工具调用在写进对话日志时就已经判定：直接运�
 
 敏感程序是 `rm`、`rmdir`、`mv`、`dd`、`chmod`、`chown`、`sudo`、`kill`、`pkill`、`killall`、`launchctl`、`crontab`、`python`、`python3`、`node`、`ruby`、`perl`、`osascript`、`expect`，`git` 接 `push`、`reset`、`clean`、`checkout`、`restore`、`rebase` 也算；代码解释器是 `sh`、`bash`、`zsh`、`dash`、`python`、`python3`、`node`、`ruby`、`perl`、`osascript`、`expect`。子命令的判断标准是 `^[a-z][a-z0-9_-]*$`；建议规则会再解析一次，确认匹配这次调用才给出，只有不是由 ask 规则触发的询问才带建议。
 
-`acceptAlways` 经 `app/settings.go` 的 `allowAlways` 写入：在工作区里写工作区设置，不在工作区写会话设置；子 agent 也一样，写进它自己的工作区或会话设置。全权调用的建议规则写进 `escalate`（`allowAlways` 看 `asked.Escalated`），其余写进 `allow`；写入与协议修改走同一校验，和 `Decided` 同一事务，校验不过决定也不生效。
+`acceptAlways` 经 `app/settings.go` 的 `allowAlways` 写入当前会话的工作区设置；省略项目的会话写进它的 scratch 工作区，子 agent 写进继承的同一工作区。全权调用的建议规则写进 `escalate`（`allowAlways` 看 `asked.Escalated`），其余写进 `allow`；写入与协议修改走同一校验，和 `Decided` 同一事务，校验不过决定也不生效。
 
 ## 审批流程
 

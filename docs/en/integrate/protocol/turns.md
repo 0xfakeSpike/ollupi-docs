@@ -12,8 +12,8 @@ The full page covers:
 
 - Concepts and state: the status of a turn, items
 - Typical flows: a whole conversation, queueing, steering, interrupting
-- Methods: `turn/start`, `turn/steer`, `turn/interrupt`, `attachment/read`
-- Notifications: `turn/changed`, `item/changed`, `item/agentMessage/delta` and `item/reasoning/textDelta`, `error`
+- Methods: `turn/start`, `turn/steer`, `turn/interrupt`; authenticated `POST /uploads` and `GET /attachments/{thread}/{attachment}` paths carry attachment bytes
+- Notifications: `turn/changed`, `item/changed`, unified `item/delta` (`type` plus a UTF-16-code-unit `offset`, matching JavaScript string indexing), `error`
 - Types: `TurnRow`, `ResponseRow`, `Usage`, `ItemRow` (with the life of a tool call, and background calls and their reports), `UserInput`, `Attachment`, `ContextStats`, `Result` and `Artifact`, the notification wrapper
 - Errors and limits
 - Code locations
