@@ -9,7 +9,7 @@ Choose **Add workspace** and enter a GitHub SSH or HTTPS URL.
 - One repository is one logical workspace, shared by its conversations and settings.
 - A new conversation can use any available environment. Ollupi prepares a separate checkout of that repository in each environment when it is first needed.
 - Files, Git changes and the terminal refer to the checkout in the conversation's selected environment. Uncommitted changes in two environments are independent.
-- Workspace settings hold its name, instructions and permissions. A legacy folder workspace may also offer **Move** or **Link GitHub repository** as migration actions; new workspaces do not start with a folder picker.
+- Workspace settings hold its name, instructions and permissions. An unlinked legacy project shows its original folder and a **Link GitHub repository** action.
 - Archiving hides a project and its conversations until it is restored.
 
 ## Scratch workspaces

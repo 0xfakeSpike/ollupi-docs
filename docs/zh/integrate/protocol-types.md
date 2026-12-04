@@ -1,6 +1,6 @@
 # 协议类型索引
 
-网关契约 `protocol.schema.json` 的全部 243 个命名类型（`$defs`），以及讲它们的模块页。字段、取值和例子在模块页里；所有模块共用的约定（可选字段、时间、ID）见[通用约定](/zh/integrate/protocol#通用约定)。契约还在 `paths` 中声明附件、上传、工作区文件和终端路径。
+网关契约 `protocol.schema.json` 的全部 242 个命名类型（`$defs`），以及讲它们的模块页。字段、取值和例子在模块页里；所有模块共用的约定（可选字段、时间、ID）见[通用约定](/zh/integrate/protocol#通用约定)。契约还在 `paths` 中声明附件、上传、工作区文件和终端路径。
 
 只做参数包装、字段很少的类型（如 `ThreadRenameParams`）在模块页对应方法的参数表里讲，这里按模块登记归属。契约名和 Go 名不同的由生成器的 `defNames` 改名：`PermissionSettings`（`policy.Settings`）、`AgentRole`（`agent.Name`）、`WorkspaceProviders`（`account.Providers`）、`PreparedExecution`（`workspace.Prepared`）、`UserInputRequest`（`ask.Request`）、`HubWorkspace`（`hub.Workspace`）；两个类型撞名时生成器直接失败，要求在 `defNames` 里给其中一个写名字。见[契约的生成与测试](/zh/integrate/protocol#契约的生成与测试)。
 
@@ -75,7 +75,7 @@
 
 | 类型 | 见 |
 |---|---|
-| `WorkspaceAddParams`、`WorkspaceRenameParams`、`WorkspaceMoveParams`、`WorkspaceArchiveParams`、`WorkspaceListResult`、`WorkspaceResult`、`WorkspaceChangedNotification` | [工作区的方法](/zh/integrate/protocol/workspaces#工作区的方法) |
+| `WorkspaceAddParams`、`WorkspaceRenameParams`、`WorkspaceArchiveParams`、`WorkspaceListResult`、`WorkspaceResult`、`WorkspaceChangedNotification` | [工作区的方法](/zh/integrate/protocol/workspaces#工作区的方法) |
 | `WorkspaceRow` | [WorkspaceRow](/zh/integrate/protocol/workspaces#workspacerow) |
 | `WorkspaceKind` | [工作区的种类](/zh/integrate/protocol/workspaces#工作区的种类) |
 | `WorkspaceLinkRepositoryParams` | [workspace/linkRepository](/zh/integrate/protocol/workspaces#workspace-linkrepository) |
@@ -186,7 +186,7 @@
 | `HubTodo`、`HubTodoStatus` | [add_todo、update_todo、list_todos](/zh/engine/hub#工具)；比 `TodoRow` 窄，字段名是 `workspace`、`conversation`、`created` |
 
 ::: info 演进
-这一页原先列 166 个类型。部署模型目录、用户技能、身份与在场时间、设备工具、工作区文件/Git/终端等能力加入后，当前契约有 243 个。旧的 `AttachmentReadParams`、`AttachmentReadResult`、`EnvironmentKind`、`WorkspaceSetKindParams` 已不在契约里；附件改由认证 HTTP 路径读取。
+这一页原先列 166 个类型。部署模型目录、用户技能、身份与在场时间、设备工具、工作区文件/Git/终端等能力加入后，当前契约有 242 个。旧的 `AttachmentReadParams`、`AttachmentReadResult`、`EnvironmentKind`、`WorkspaceSetKindParams` 已不在契约里；附件改由认证 HTTP 路径读取。
 :::
 
 ## 代码位置

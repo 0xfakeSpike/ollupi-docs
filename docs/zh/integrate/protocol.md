@@ -2,7 +2,7 @@
 
 网关（gateway）是引擎的对外控制接口：WebSocket 上的 JSON-RPC 2.0，另有经过同一认证的上传、附件、工作区预览和终端 HTTP/WebSocket 路径。客户端经同一份契约管理会话、身份、模型、技能、工作区、设备工具、定时任务、记忆、待办、用量与在场时间。
 
-协议由 `gateway/protocol.go` 里的变量 `protocol` 声明：方法、通知、服务端请求、客户端通知、错误码、关闭码、握手状态都写在这一处。同一张表既做运行时分发，又是 `gateway/protocol.schema.json` 的生成来源，所以契约、类型和实际行为不会各走各的。当前有 82 个方法、16 种通知、2 种服务端请求、1 种客户端通知、18 个错误码、6 个关闭码、4 个握手拒绝状态。按模块看方法见[模块](#模块)，按类型名查归属见[类型索引](/zh/integrate/protocol-types)。
+协议由 `gateway/protocol.go` 里的变量 `protocol` 声明：方法、通知、服务端请求、客户端通知、错误码、关闭码、握手状态都写在这一处。同一张表既做运行时分发，又是 `gateway/protocol.schema.json` 的生成来源，所以契约、类型和实际行为不会各走各的。当前有 81 个方法、16 种通知、2 种服务端请求、1 种客户端通知、18 个错误码、6 个关闭码、4 个握手拒绝状态。按模块看方法见[模块](#模块)，按类型名查归属见[类型索引](/zh/integrate/protocol-types)。
 
 ## 传输
 
@@ -73,7 +73,7 @@
 | [一轮与条目](/zh/integrate/protocol/turns) | `turn/start`、`turn/steer`、`turn/interrupt` | `turn/changed`、`item/changed`、`item/delta`、`error` | |
 | [审批与提问](/zh/integrate/protocol/approvals) | | | `item/toolCall/requestApproval`、`item/tool/requestUserInput` |
 | [权限](/zh/integrate/protocol/permissions) | `thread/updatePermissions`、`workspace/updatePermissions`、`settings/updatePermissions` | | |
-| [工作区与执行环境](/zh/integrate/protocol/workspaces) | `workspace/list`、`add`、`rename`、`move`、`archive`、`startHub`、`linkRepository`、`resolve`、`updatePermissions`、`updateInstructions`、`updateProviders`；`listFiles`、`readFile`、`statFile`、`changes`、`diff`、`stage`、`unstage`、`discard`、`commit`；`environment/list`、`listFolders`、`makeFolder`、`add`、`rename`、`delete`；`terminal/open`、`resize`、`close` | `workspace/changed`、`environment/changed` | |
+| [工作区与执行环境](/zh/integrate/protocol/workspaces) | `workspace/list`、`add`、`rename`、`archive`、`startHub`、`linkRepository`、`resolve`、`updatePermissions`、`updateInstructions`、`updateProviders`；`listFiles`、`readFile`、`statFile`、`changes`、`diff`、`stage`、`unstage`、`discard`、`commit`；`environment/list`、`listFolders`、`makeFolder`、`add`、`rename`、`delete`；`terminal/open`、`resize`、`close` | `workspace/changed`、`environment/changed` | |
 | [模型、技能、工具与 MCP](/zh/integrate/protocol/models-tools) | `model/list`、`catalog/read`、`set`；`skill/list`、`read`、`set`、`delete`、`parse`；`tool/list`；`mcpServer/list`、`set`、`delete` | `model/changed`、`catalog/changed`、`skill/changed`、`mcpServer/changed` | |
 | [身份与在场时间](/zh/integrate/protocol/users-presence) | `user/read`、`update`、`list`、`create`、`delete`；`presence/record`、`summary` | `user/changed` | |
 | [设备与客户端工具](/zh/integrate/protocol/devices) | `clientTool/list`、`describe`、`result`、`readFile` | 调用状态走 `item/changed` | |
@@ -111,7 +111,7 @@
 | `-32012` | `noSuchRequest` | 会话没有在等这个请求，只在回答服务端请求时发生，见[审批与提问](/zh/integrate/protocol/approvals#回复的结果) |
 | `-32014` | `workspaceArchived` | 工作区已归档 |
 | `-32015` | `threadArchived` | 会话已归档 |
-| `-32016` | `threadBusy` | 会话有进行中或排队的一轮；`workspace/move` 时指工作区里有会话没空闲；`turn/start` 时指已有 20 条在排队 |
+| `-32016` | `threadBusy` | 会话有进行中或排队的一轮；`turn/start` 时指已有 20 条在排队 |
 | `-32017` | `searchTimedOut` | 搜索超过 5 秒，见[搜索](/zh/integrate/protocol/search) |
 | `-32018` | `refused` | 记录接不上会话日志（`conversation.ErrRefused`），通常是两个操作赛跑 |
 | `-32022` | `forbidden` | 当前连接没有该操作所需的权限 |
@@ -121,7 +121,7 @@
 
 ## 契约的生成与测试
 
-每个方法用泛型 `handle` 或 `handleThen` 注册，后者记下参数和结果的 `reflect.Type`。`conn.Call` 查这张表分发，`gateway/schema_test.go` 的生成器读同一张表写出 schema，所以能被调用的方法一定在 schema 里；`$defs` 从这些类型遍历得到 243 个命名类型，见[协议类型索引](/zh/integrate/protocol-types)。生成器要求协议类型命名并导出、命名字符串类型给全取值列表，重名时在 `defNames` 里改名（如 `policy.Settings` 叫 `PermissionSettings`）。
+每个方法用泛型 `handle` 或 `handleThen` 注册，后者记下参数和结果的 `reflect.Type`。`conn.Call` 查这张表分发，`gateway/schema_test.go` 的生成器读同一张表写出 schema，所以能被调用的方法一定在 schema 里；`$defs` 从这些类型遍历得到 242 个命名类型，见[协议类型索引](/zh/integrate/protocol-types)。生成器要求协议类型命名并导出、命名字符串类型给全取值列表，重名时在 `defNames` 里改名（如 `policy.Settings` 叫 `PermissionSettings`）。
 
 修改协议后跑 `GOFLAGS=-tags=sqlite_fts5 go generate ./gateway` 重新生成，schema 通过 `//go:embed` 编进二进制；桌面端 `packages/protocol/scripts/generate.mjs` 读同一份契约生成 TypeScript 类型。引擎不逐条校验真实流量，一致靠两者出自同一张表。
 

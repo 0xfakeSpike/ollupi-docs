@@ -70,9 +70,9 @@ hub 里的会话以 `hub-main-agent` 运行：`app.queue`（`app/turns.go`）在
 
 工作区在权限分层里占两层：工作区设置（`workspace/updatePermissions` 改它，先校验单层和合并后的结果）和 provider 取舍。审批时选"总是允许"，规则写进工作区设置；会话不在工作区时写进会话设置；子 agent 的调用写进子会话自己的工作区，不在工作区时写进子会话自己的设置，见[权限分层](/zh/engine/permissions#权限分层)。
 
-### 归档与搬家
+### 归档
 
-归档的工作区不能再开新会话，会话也不能再开始新的一轮（`account.ErrWorkspaceArchived`，协议上 `-32014`），数据还在，取消归档或重新添加同一个仓库就恢复。已有导入目录的项目可用 `workspace/move` 经目录所在环境的 `Box.Move` 把文件夹搬到已存在的空文件夹，再改根目录；工作区里还有没结束的轮次时拒绝（`ErrWorkspaceBusy`），因为那些轮次的调用里写着旧路径。
+归档的工作区不能再开新会话，会话也不能再开始新的一轮（`account.ErrWorkspaceArchived`，协议上 `-32014`），数据还在，取消归档或重新添加同一个仓库就恢复。
 
 ### 别处怎样用工作区
 

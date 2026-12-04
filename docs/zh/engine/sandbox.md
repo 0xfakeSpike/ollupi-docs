@@ -86,7 +86,7 @@ ID 接回。bridge 已经没有这个沙箱时会新建并更新 ID；删除环�
 | `web_fetch` | 会话的环境，请求经它的 `Transport()` 发出 |
 | `activate_skill` 放技能的文件 | 会话的环境，放在环境文件夹（`Roots()[0]`）下的 `.ollupi/skills/<名字>` |
 | 系统提示词的 `# ENVIRONMENT` | 会话的环境，见[系统提示词](/zh/engine/context#系统提示词) |
-| `workspace/add` 导入旧目录、`workspace/move` | 参数选择或旧目录保存的环境；纯 GitHub 仓库登记不打开 Box |
+| `workspace/add` 导入旧目录 | 参数选择或旧目录保存的环境；纯 GitHub 仓库登记不打开 Box |
 | 用户的 MCP 服务器 | 用户的第一个环境；stdio 服务器在能给全权的 Box 里以全权运行 |
 | 设备本地附件 | 客户端先经认证的 `POST /uploads` 上传到 Ollupi 附件存储，不从执行环境按路径读取 |
 | `workspaceFile` 输入 | 会话记录的工作区与环境；GitHub 项目从该环境自己的 checkout 读取 |

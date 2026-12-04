@@ -6,7 +6,7 @@ pageClass: roadmap
 
 Ollupi is built in public, one step at a time. This page says what is done, what comes next and how each step will be judged finished. Every item has a check that can be run or read; when an item is done, its result goes into the manual or the benchmarks and the item leaves this page.
 
-Last updated 2026-12-04, against engine `v0.35.14`, Desktop `v0.8.17`, and the current macOS runner.
+Last updated 2026-12-04, against engine `v0.35.15`, Desktop `v0.8.19`, and the current macOS runner.
 
 ## Where things stand
 
@@ -17,7 +17,7 @@ Last updated 2026-12-04, against engine `v0.35.14`, Desktop `v0.8.17`, and the c
 | Sandbox | Environments are backed by `sandbox.Provider` implementations. Current deployments can use the independent macOS Seatbelt runner (local or remote, including provider-managed GitHub workspaces), Cloudflare sandboxes, or a host-supplied provider. The runner requires a token and requires TLS off loopback. The engine also ships as a Linux amd64/arm64 container, but that image contains the engine rather than a sandbox backend. Sandbox rules constrain files and network; general command memory and CPU quotas remain roadmap work. |
 | Benchmarks | The published suite was measured on v0.18.0 (2026-11-19): 11 questions, compared with pi, pi-durable and DeepSeek Harness under the same load, with raw output in `bench/results/`. All experiments ran once on one 8 GB M1. Its slowdown above 1,536 sessions was attributed to the then-single SQLite connection. That is a historical result, not a measurement of the current four-reader/single-writer design. See [Benchmarks](/benchmarks/). |
 | Evaluation | The engine repository's `eval/` runs the engine with real models on Terminal-Bench 2.0 tasks (through Harbor, in Docker) and compares two versions, to find what to change and to judge whether a change helped. The tasks are split into a 10-task smoke subset and a held-out subset kept for checking; so far only the smoke subset has been run, most recently on 2026-11-09, before the rebuild around the session log; no scores are published. |
-| Desktop app | Desktop `v0.8.17` is an Electron client and orchestrator. It connects only to Ollupi servers; “Start on this Mac” launches the bundled engine and Mac runner as separate processes, while remote connections use the selected server. Browser capabilities are registered with the engine as device tools. |
+| Desktop app | Desktop `v0.8.19` is an Electron client and orchestrator. It connects only to Ollupi servers; “Start on this Mac” launches the bundled engine and Mac runner as separate processes, while remote connections use the selected server. Browser capabilities are registered with the engine as device tools. |
 
 ## Next
 
