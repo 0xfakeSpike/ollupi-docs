@@ -125,7 +125,7 @@
 
 **`usage`** 每行来自一条 `modelResponded`，由 `usage.Recorder` 在后台补，写日志的路径不写它。`Recorder` 用 `SubscribeAll` 听 feed，只对含 `ModelResponded` 的提交记下会话，一次最多 256 个，满了置 `stale`、下一轮全库扫；`MissingUsage` 用 `LEFT JOIN usage` 找还没有行的条目，每次 256 条；`PutUsage` 是 `INSERT … ON CONFLICT(id) DO NOTHING`；写失败把会话放回队列、30 秒后重试。`source` 是 `response` 或 `compaction`。行从不删除，删会话后仍在并计入总量。`usage/query` 可按天（带 `OffsetMinutes`）、工作区、provider、provider/model connection 或模型汇总四个 token 列，见[用量协议](/zh/integrate/protocol/usage)。
 
-**`todos`** 的 `AddTodo` 取该用户最大 id 加一；标题最多 200 字、备注 2000、结果 500，校验失败包 `app.ErrInvalidTodo`。进入 `done` 或 `dropped` 写 `ended_at`，离开时清空；关联会话把 `workspace_id` 设成该会话的工作区，不改状态。协议有 `todo/list`、`todo/add`、`todo/update`，通知 `todo/changed`，列表按 `ended_at IS NULL DESC, ended_at DESC, id` 排序、未结束的在前；四个状态见[待办协议](/zh/integrate/protocol/todos)，它在中枢里怎么用见[中枢](/zh/engine/hub)。hub 工作区先前的 `TODO.md` 与 `done/<年-月>.md` 由 `app.importTodos` 每进程每用户导入一次：表里已有待办就不导入，读文件上限 1 MiB、超时 1 分钟，读不出的行跳过，导入后把 `TODO.md` 改名为 `TODO.md.imported-<日期>`。
+**`todos`** 的 `AddTodo` 取该用户最大 id 加一；标题最多 200 字、备注 2000、结果 500，校验失败包 `app.ErrInvalidTodo`。进入 `done` 或 `dropped` 写 `ended_at`，离开时清空；关联会话把 `workspace_id` 设成该会话的工作区，不改状态。协议有 `todo/list`、`todo/add`、`todo/update`，通知 `todo/changed`，列表按 `ended_at IS NULL DESC, ended_at DESC, id` 排序、未结束的在前；四个状态见[待办协议](/zh/integrate/protocol/todos)，它在中枢里怎么用见[中枢](/zh/engine/hub)。
 
 ## Migration
 
@@ -183,7 +183,7 @@
 | ollupi | `store/sqlite/usage.go`、`memories.go` | `MissingUsage`、`UsageBuckets`、`PutUsage`；记忆与提炼进度 |
 | ollupi | `store/sqlite/migrations/`、`pkg/sqlitedb/sqlitedb.go` | 三十二个 main migration；writer、只读 pool 与 attach |
 | ollupi | `store/sqlite/deployment.go`、`catalog.go` | 私有部署库、目录 revision 与模型 provider |
-| ollupi | `usage/usage.go`、`app/todos.go`、`app/todos_import.go` | `Recorder`；待办读写与旧文件导入 |
+| ollupi | `usage/usage.go`、`app/todos.go` | `Recorder`；待办读写 |
 | ollupi | `run/run.go`、`run/tools.go`、`run/end.go` | `closeStranded`、`launchTask`、`Runner.Task`、`ReportTask`、轮次结束 |
 | ollupi | `schedule/schedule.go`、`host/host.go` | 轮次与后台任务的队列、槽位、时限 |
 | ollupi | `blob/blob.go`、`app/attachments.go`、`app/uploads.go`、`gateway/attachments.go` | 附件、pending upload 与 HTTP 路径 |

@@ -1,6 +1,6 @@
 # 功能清单
 
-覆盖 ollupi（Go 引擎和服务器）、ollupi-desktop（Electron 客户端与编排器）及独立 `ollupi-sandbox-macos` runner。标注：〔引擎〕ollupi 提供，〔桌面〕Desktop 提供，〔runner〕Mac runner 提供。本页于 2026-12-04 按引擎 `v0.35.15`、Desktop `v0.8.19` 和 runner 当前 `main` 核对。
+覆盖 ollupi（Go 引擎和服务器）、ollupi-desktop（Electron 客户端与编排器）及独立 `ollupi-sandbox-macos` runner。标注：〔引擎〕ollupi 提供，〔桌面〕Desktop 提供，〔runner〕Mac runner 提供。本页于 2026-12-04 按引擎 `v0.35.16`、Desktop `v0.8.20` 和 runner 当前 `main` 核对。
 
 ## 1. 执行与调度〔引擎〕
 
@@ -214,7 +214,7 @@
 
 - 〔引擎〕登记仓库、重命名、归档；工作区级权限
   - 当前项目工作区以 GitHub 仓库 URL 为身份，不固定一个环境或绝对路径；同一项目在不同环境分别解析受管 checkout，各自保留未提交改动
-  - 首次在环境使用项目时，由支持受管 checkout 的 provider 准备 `repositories/<owner>/<repository>`；同一环境重启后复用该副本。尚未迁移的本地导入第一次在原环境解析时复制进受管位置，原目录保留
+  - 首次在环境使用项目时，由支持受管 checkout 的 provider 准备 `repositories/<owner>/<repository>`；同一环境重启后复用该副本。尚未迁移的本地导入第一次在原环境访问文件、使用 Git、打开终端或运行 agent 时复制进受管位置，原目录保留
   - 指令：一段话（最多两万字），这个工作区里每个会话、每个角色的系统提示词都带上它
   - 工具来源：按工作区打开或关掉某些 provider 的工具；部署可以把一些 provider 设成只在打开它们的工作区里出现
   - 子 agent 和父会话在同一个工作区里

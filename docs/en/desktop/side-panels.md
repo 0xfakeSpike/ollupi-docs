@@ -12,7 +12,7 @@ Browser tabs follow the conversation but belong to the Desktop device rather tha
 
 ## Files
 
-`domains/files.ts` calls the Ollupi gateway rather than reading Desktop's filesystem. `workspace/listFiles`, `workspace/readFile` and `workspace/statFile` carry the workspace and environment; the engine canonicalizes every relative path through that Sandbox and rejects paths that leave the checkout, including symlinks.
+`domains/files.ts` calls the Ollupi gateway rather than reading Desktop's filesystem. Returning to a conversation leaves the Files, Git and Terminal panels closed until you reopen them. The Files panel remembers the selected file. Both `workspace/listFiles` and `workspace/readFile` carry the workspace and environment; the engine canonicalizes every relative path through that Sandbox and rejects paths that leave the checkout, including symlinks.
 
 Folders are listed lazily with `.git` and `.DS_Store` hidden. Text previews contain at most 256 KiB. Images and PDFs up to 50 MiB are identified by RPC, then read in full through the authenticated HTTP `workspaceFile` route with the environment query. Markdown images use the same route; CSV and TSV files can render as tables. A file link opens this panel and never assumes that a remote file has a local default application.
 

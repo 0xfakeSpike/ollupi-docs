@@ -26,11 +26,11 @@ React 19 写的界面，运行在沙箱里。它把引擎的状态镜像到本�
 | `requests` | 等用户的审批和提问 | 网关初始化后重发 |
 | `notices`、`notifications` | 网关错误、系统通知 | 只收带 `itemId` 的 `error`；通知只订阅事件 |
 | `models` | 模型列表和默认模型 | `model/list`，每条连接一次 |
-| `tools` | 工具列表 | `tool/list` |
 | `cron` | 定时任务 | `cron/list`，之后 `cron/changed` |
 | `settings` | 脱敏开关 | `settings/read`，之后 `settings/changed` |
-| `mcp` | MCP 服务器 | `mcpServer/list` 和 `tool/list`，之后 `mcpServer/changed` |
 | `todos` | 待办 | `todo/list`（`LIMIT` 2000），之后 `todo/changed` |
+
+能力页的 MCP 和工具标签打开时才读取 `mcpServer/list`、`tool/list`。标签打开期间，`mcpServer/changed` 触发重新读取。
 
 同步按数组顺序串行执行，`workspaces` 必须在 `threads` 之前。工作区、定时任务和设置的写操作不直接改 store：结果不应用，等引擎的变更通知，所以别处发起的改动走同一条路径。用户动作包在 `run()` 里，失败变成一条 toast。用量不在域里，只读，设置页要用时自己问。
 
@@ -109,7 +109,7 @@ React 19 写的界面，运行在沙箱里。它把引擎的状态镜像到本�
 
 ### 工作区文件链接
 
-`workspacePath` 判断一段文字是不是工作区路径：相对路径或当前 checkout 根目录下的绝对路径，去掉开头的 `./` 和结尾的 `:行号`；不含 `/` 又没有扩展名的词不算。是否存在由 `fileKind` 经网关调用 `workspace/statFile`，找到的记住，找不到的下次再问。单击只在文件面板打开；工作区可能在另一台机器或云 Sandbox，所以不提供「用本机默认应用打开」。
+`workspacePath` 判断一段文字是不是工作区路径：相对路径或当前 checkout 根目录下的绝对路径，去掉开头的 `./` 和结尾的 `:行号`；不含 `/` 又没有扩展名的词不算。渲染历史消息时只识别路径。单击后文件面板才读取文件，无法读取时在面板显示提示；工作区可能在另一台机器或云 Sandbox，所以不提供「用本机默认应用打开」。
 
 ## 搜索
 

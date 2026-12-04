@@ -59,7 +59,7 @@ Desktop 管理的 runner 默认以 `~/.ollupi/users` 为基目录，开启托管
 
 ## 工作区与 checkout
 
-添加工作区时填写 GitHub 仓库 URL。工作区记录仓库身份，不永久绑定一个本机文件夹。会话选择环境后，Ollupi 用 `workspace/resolve` 让 provider 在该环境下找到或创建 checkout；同一个工作区可在多个环境有不同路径。
+添加工作区时填写 GitHub 仓库 URL。工作区记录仓库身份，不永久绑定一个本机文件夹。会话选择环境后，Ollupi 在打开项目文件、终端或运行 agent 时准备该环境里的 checkout；同一个工作区可在多个环境有不同路径。
 
 私有仓库的 SSH key 或 GitHub 凭据要配置在 runner 所用的 macOS 账户里，不存在 Desktop Renderer 中。
 

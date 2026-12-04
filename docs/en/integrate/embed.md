@@ -5,7 +5,7 @@ Ollupi can be embedded as a Go library at `github.com/0xfakeSpike/ollupi`. Use `
 This page is for backend engineers who want to embed the engine in their own service: a minimal host that runs, and the things to handle before going live. Layering and assembly are on [engine architecture](/engine/architecture); slot scheduling and how a turn runs are on [execution model](/engine/execution).
 
 ```sh
-go get github.com/0xfakeSpike/ollupi@v0.35.15
+go get github.com/0xfakeSpike/ollupi@v0.35.16
 ```
 
 The engine uses SQLite's FTS5: build and test with `-tags sqlite_fts5` (or set `GOFLAGS=-tags=sqlite_fts5`). Without it, `store/sqlite/fts5.go` makes the build fail.

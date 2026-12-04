@@ -52,10 +52,6 @@ hub 工作区和别的项目一样是一个真文件夹：它可以有自己的�
 
 中枢判断一件事做没做完，靠 `list_conversations` 的状态和 `read_conversation` 的内容。规则明确要求它不要拿待办的备注当状态——备注写要做什么、在等什么、为什么放弃；做到哪里去看会话。会话停下来了不等于活干完了，要读它的回答。
 
-## 待办的迁移
-
-待办原来放在 hub 工作区根目录的 `TODO.md` 和 `done/<年-月>.md` 里。现在第一次读待办时把它们导进 `todos` 表：`TODO.md` 只读 1 MB，整个过程限一分钟，从 hub 工作区经沙箱读；导入成功后旧文件被改名成 `TODO.md.imported-<日期>`，不删除。每个用户在一个进程里只导一次，导入失败下一次再试。
-
 ## 边界与已知问题
 
 - 一个用户只有一个 hub 工作区，而且是"曾经有过"的意思：想换一个位置，必须先把原来的改回 `project`。
@@ -75,5 +71,5 @@ hub 工作区和别的项目一样是一个真文件夹：它可以有自己的�
 | `agent/agent.go` | `HubMain` 角色：`Without` 子 agent 和浏览器，allow `start_conversation`、`send_message` |
 | `agent/rules.go` | `hubMainRules`：规划、派活、看进展、维护待办 |
 | `tool/builtin/hub/hub.go` | 八个工具的 schema 与实现；600/4 000 字截断、50/20 条上限 |
-| `app/todos.go`、`app/todos_import.go` | 待办的增改查；旧 `TODO.md` 的导入 |
+| `app/todos.go` | 待办的增改查 |
 | `gateway/protocol.go` | `workspace/startHub`、`workspace/updateInstructions`、`todo/*`；错误码 `noHub` |
