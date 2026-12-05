@@ -7,7 +7,7 @@
 | [审批与权限](/zh/app/permissions) | [权限判定与规则](/zh/engine/permissions) |
 | [技能与 MCP](/zh/app/capabilities) | [工具扩展](/zh/integrate/extend) |
 | [记忆与定时任务](/zh/app/automation) | [记忆的提炼与召回](/zh/engine/memory) |
-| [模型与配置](/zh/app/config) | [部署配置](/zh/integrate/config) |
+| [模型与配置](/zh/app/config) · [桌面外观](/zh/app/config#appearance) | [部署配置](/zh/integrate/config) |
 | [本机服务](/zh/app/install) | [Mac runner 与 Cloudflare 部署](/zh/integrate/deploy) |
 | [执行轨迹](/zh/engine/traces) | [读取轮次与条目](/zh/integrate/protocol/turns) |
 | [池化调度](/zh/engine/execution) | [容量与限流](/zh/integrate/capacity) |

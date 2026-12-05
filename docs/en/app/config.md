@@ -12,3 +12,7 @@ Electron device data is separate under `~/Library/Application Support/Ollupi`, i
 Model API keys and Sandbox tokens are plaintext in the private deployment database. Desktop's managed runner denies reads of the Ollupi `data` directory, but filesystem permissions and trusted operator access remain part of the security boundary. Back up both SQLite databases and attachments with Ollupi stopped.
 
 When connected to a remote Ollupi, its databases and Sandbox providers are authoritative. Desktop still keeps only its connection credentials and local browser/device state.
+
+## Desktop appearance {#appearance}
+
+Open **Settings → Appearance** to preview and choose Stone and moss, Dusk, or Orbital. Orbital draws Tianwen-2 and asteroid 2016 HO3 on the new conversation screen and traces star paths along the sidebar. Choose System, Light, or Dark separately. This Mac remembers both settings.

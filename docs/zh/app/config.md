@@ -110,3 +110,7 @@ beta.40 起，部署配置的权威文件是 `data/deployment.sqlite`：
 | Desktop `apps/desktop/src/main/backend/sandboxEndpoints.ts` | endpoint schema 与旧库导入 |
 | Desktop `apps/desktop/src/main/localServer.ts` | 本机 runner 与 Ollupi 配置 |
 | Desktop `apps/desktop/src/main/backend/servers.ts` | 服务器列表和远端凭据 |
+
+## 桌面外观 {#appearance}
+
+打开 **设置 → 外观**，可以预览并选择石与苔、暮色或星轨。星轨在新会话页用细线绘出天问二号与小行星 2016 HO3，侧栏有星点和轨道。明暗可以跟随系统，也可以固定为浅色或深色。选择会保存在这台 Mac 上。
