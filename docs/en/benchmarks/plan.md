@@ -1,6 +1,6 @@
 # What we measure next
 
-24 native experiments ran on v0.35.19 on a 16 GiB M1. The v0.18.0 baseline and cross-harness comparison used an 8 GiB M1. Each workload has one observation per machine. [Published results](/benchmarks/).
+All 27 native experiments ran on v0.35.19 on a 16 GiB M1. The v0.18.0 baseline and cross-harness comparison used an 8 GiB M1. Each workload has one observation per machine. [Published results](/benchmarks/).
 
 | # | Experiment | Question | Status |
 |---|---|---|---|
