@@ -4,9 +4,7 @@ The hub is the one place where a user plans all of their projects: the user says
 
 The hub has two parts: a workspace called hub, and the hub main agent that answers in it. For what a workspace and a session are, see [Core concepts](/intro/concepts); for the kinds of workspace and their protocol methods, see [Workspaces and environments](/integrate/protocol/workspaces).
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every detail and code reference, is [in Chinese](/zh/engine/hub).
-:::
+[Full guide in Chinese](/zh/engine/hub)
 
 The full page covers:
 

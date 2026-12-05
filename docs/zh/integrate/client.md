@@ -4,7 +4,7 @@
 
 桌面端是现成的参照实现：`packages/client` 是类型化的连接，`packages/core/src/timeline.ts` 把通知合进本地状态，`apps/desktop/src/renderer/src/gateway/session.ts` 管连接和重连。下文提到"桌面端的做法"都指这几个文件。
 
-本页以引擎 `v0.35.14` 的当前契约为准。类型、方法、通知、HTTP 路径和限制都应从同版本 `protocol.schema.json` 生成或读取，不要沿用旧客户端手写的标识。
+类型、方法、通知、HTTP 路径和限制都应从同版本 `protocol.schema.json` 生成或读取，不要沿用旧客户端手写的标识。
 
 ## 最小客户端
 
@@ -275,10 +275,6 @@ class ThreadCopy {
 ```
 
 连接的 `onmessage` 把每条通知交给对应会话的 `apply`。刚用 `thread/start` 建的会话还没有页，可以直接从 `seq` 为 0 开始，收到的通知全部合进去。桌面端 `timeline.ts` 的 `applyEvent` 用的是同一套规则。
-
-::: info 演进
-v0.12.1 的网关在 `thread/read`、`thread/resume`、`cron/list` 读库到回复入队之间持有这条连接的 `deliver` 锁，保证回复之后的通知都是回复之后的变化，客户端只要"先订阅、再读"。v0.16.0 去掉了这把锁，改成每次提交编号、读回复带 `seq`，由客户端过滤（`499f96f`）。
-:::
 
 ### 按行替换
 

@@ -4,18 +4,14 @@
 
 ## 为什么这样设计
 
-- **会话是日志。** 变化都追加一条 `conversation.Entry`，状态由纯函数 `conversation.View.Apply` 算出，不另存可能对不上的状态。见[设计决策 3](/zh/reference/decisions#_3-无内存调度状态)。
+- **会话是日志。** 变化都追加一条 `conversation.Entry`，状态由纯函数 `conversation.View.Apply` 算出，不另存可能对不上的状态。见[调度器和槽位](/zh/engine/execution#调度器和槽位)。
 - **一条写路径。** 写入都在 `store.Update` 的事务里，对会话只有 `Tx.Append`；追加前过 `conversation.Check`，不能接就整个事务失败（`conversation.ErrRefused`）。
 - **物化只为查询。** `turns`、`items`、`responses` 和 `threads` 的状态列在同一事务里写下，供列表、分页、调度和搜索查询。
 - **派生行不在写路径上。** `usage` 由 `usage.Recorder` 从 `modelResponded` 补，`tasks` 是后台调用执行前的占位。
 - **恢复不是另一条路径。** 运行开始时关掉上次已开始却没结果的调用，然后照常走；崩溃、关闭、[租约接管](/zh/engine/sharding#启动和接管)都走这一条。
-- **表结构按编号 migration 升级**，能改列、重建表、迁移数据。见[设计决策 17](/zh/reference/decisions#_17-编号-migration)。
+- **表结构按编号 migration 升级**，能改列、重建表、迁移数据。见[数据库迁移](/zh/engine/persistence#migration)。
 
 代价：每步都写库，一次追加要写日志、物化行和会话头部；所有写排在一个 writer 上，长写会拖住后续写；开始后进程退出的调用和任务不自动重做；日志和用量行只增不减。普通快照读走四连接只读池，不再和进程内 writer 共用一条连接。
-
-::: info 演进
-早期条目是 `items` 里原地更新的行，崩溃后分不清没跑过和跑到一半。v0.16.0 把引擎重建为以日志为中心（`conversation`、`store`、`store/sqlite`），`ToolStarted` 把两种情况分开；表结构也从 gorm 的 `AutoMigrate` 换成编号的 SQL 步骤。
-:::
 
 ## 对话日志
 

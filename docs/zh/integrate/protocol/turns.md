@@ -32,10 +32,6 @@ stateDiagram-v2
 
 `inProgress` 不区分“在跑”和“在等”。会话的 `status` 会进一步区分 `waitingOnApproval`、`waitingOnUserInput` 和等设备工具的 `waitingOnClient`；后者的持久状态在 `ItemRow.client`，见[设备与客户端工具](/zh/integrate/protocol/devices)。占不占槽位、什么时候让出，见[执行模型](/zh/engine/execution)。
 
-::: info 演进
-v0.12.1 的轮次有九个状态：`queued`、`ready`、`inProgress`、三种等待、三种结束，但只推送其中几种。v0.14.0 去掉了 `queued`、排队的轮次直接写成 `ready`（`9beb11e`）；v0.16.0 从日志算状态，剩下现在这五个（`499f96f`），等待只看会话状态和条目。
-:::
-
 ### 条目
 
 条目按 `seq` 排序：`seq` 是条目在会话日志里第一次出现的位置，会话内唯一递增，但会跳号，因为日志里还有不成为条目的记录（轮次的开始和结束、模型回答的用量、审批的决定）。`updated` 是最近一次改动这个条目的那条记录的位置，条目没改过时等于 `seq`。这两个数都是会话日志里的位置，和通知的 `seq`（提交序号）不是一回事。
@@ -55,10 +51,6 @@ v0.12.1 的轮次有九个状态：`queued`、`ready`、`inProgress`、三种等
 | `error` | 一次模型调用失败的记录 |
 
 五种状态：`pending`（只有工具调用：已记录，还没执行，或在等审批）、`inProgress`（只有工具调用：在执行，或在等用户回答）、`completed`、`failed`、`declined`（只有工具调用：被用户拒绝、跳过，或这一轮结束时还没执行）。除了工具调用，条目写下时就已经结束。每种类型的细节见下文 [ItemRow](#itemrow)。
-
-::: info 演进
-`agentReport` 来自 v0.14.0（`37e5983`），`notice` 来自 v0.16.0（`499f96f`）。v0.12.1 的 `agentMessage` 和 `reasoning` 在流式输出时就落库为 `inProgress`；现在回答结束才写下，流式期间只有增量。
-:::
 
 ## 典型流程
 
@@ -166,10 +158,6 @@ sequenceDiagram
 
 插话会和这一轮的结束赛跑：用户按下发送时这一轮可能刚好结束，这时返回 `-32010` 或 `-32011`。桌面端遇到这两个错误时改用 `turn/start` 把消息作为新的一轮发出去。
 
-::: info 演进
-v0.12.1 的插话代替回答时，等着的调用以 `declined` 结束，`error` 写明是被消息取代的（`the user sent a message instead of approving this call, so it did not run`），`approval` 里没有 `decision`。v0.16.0 改成按拒绝和跳过记下，复用审批决定和提问跳过这两种记录（`499f96f`）。
-:::
-
 ### 中断
 
 `turn/interrupt` 在一个事务里结束当前一轮，所以回复到达之前，这一轮的 `turn/changed`（`interrupted`，`error` 为 `interrupted by the user`）已经发出：
@@ -211,7 +199,7 @@ v0.12.1 的插话代替回答时，等着的调用以 `declined` 结束，`error
 | `upload` | `uploadId` | 客户端先把文件 `POST /uploads`，再把一次性的 ID 放进消息 |
 | `workspaceFile` | `workspaceId`、`path` | `path` 是该工作区根目录内的相对路径；引擎从工作区实际环境的沙箱读取并复制进附件存储 |
 
-附件最多 10 个；图片（PNG、JPEG、GIF、WebP，按内容判断）最大 20 MiB，UTF-8 文本文件最大 256 KiB，其他文件不收。文本和附件不能都为空。上传和读回见下文[附件的 HTTP 路径](#附件的-http-路径)，附件存储接口见[扩展点](/zh/integrate/extend#附件存储)。
+附件最多 10 个；图片（PNG、JPEG、GIF、WebP，按内容判断）最大 20 MiB，UTF-8 文本文件最大 256 KiB，其他文件不收。文本和附件不能都为空。上传和读回见下文[附件的 HTTP 路径](#附件的-http-路径)，附件存储接口见[附件存储](/zh/engine/persistence#附件存储)。
 
 结果：`{turn: TurnRow}`，`status` 是 `inProgress`（成为当前一轮）或 `queued`（排在后面）。回复之前已经发出这一轮的 `turn/changed`、这条消息的 `item/changed` 和会话的 `thread/changed`。
 
@@ -225,10 +213,6 @@ v0.12.1 的插话代替回答时，等着的调用以 `declined` 结束，`error
 | `-32000` | 附件写进附件存储失败（详情只在服务端） |
 
 定时任务到点时引擎自己提交一轮，和 `turn/start` 走同一条路，`TurnRow.cronJobId` 写着任务 ID，见[定时任务](/zh/integrate/protocol/cron)。
-
-::: info 演进
-v0.12.1 的文本上限是固定的 4000 个字符；现在按模型的输入上限估算（`fits`）。v0.15.0 的回复带过一个 `submission`（`started`、`queued`、`joined`），v0.16.0 去掉了它，由 `turn.status` 表示（`499f96f`）。
-:::
 
 ### turn/steer
 
@@ -322,10 +306,6 @@ v0.12.1 的文本上限是固定的 4000 个字符；现在按模型的输入上
 它只在一种情况下发：客户端对服务端请求的回答没有生效，比如回复解析不了、决定或答案不合法、请求已经失效。三个 ID 都有，指向那次调用。各种情况网关怎样处理见[审批与提问](/zh/integrate/protocol/approvals#回复的结果)。
 
 模型调用失败不走这条通知，而是记成 `error` 条目，并让这一轮 `failed`。
-
-::: info 演进
-v0.12.1 的轮次走 `turn/queued`、`turn/started`、`turn/completed` 三种通知，带 `thread` 整行；条目走 `item/started`、`item/updated`、`item/completed`；`error` 还用来报 agent 内部故障。v0.16.0 换成从提交来的 `turn/changed`、`item/changed`，带 `seq`，内部故障不再通知客户端（`499f96f`）。
-:::
 
 ## 类型
 

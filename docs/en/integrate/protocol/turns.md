@@ -4,9 +4,7 @@ A turn is one thing handed to the agent: it starts with a user message and lasts
 
 Sessions themselves are on [sessions](/integrate/protocol/threads); approvals and questions, the two server requests the user must answer, are on [approvals and questions](/integrate/protocol/approvals); how to merge notifications into local state is on [writing a client](/integrate/client).
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every method, notification, type and real message, is [in Chinese](/zh/integrate/protocol/turns).
-:::
+[Full guide in Chinese](/zh/integrate/protocol/turns)
 
 The full page covers:
 

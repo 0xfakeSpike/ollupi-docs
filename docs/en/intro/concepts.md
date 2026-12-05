@@ -16,13 +16,13 @@ flowchart LR
 
 ## Workspace
 
-A workspace groups sessions, instructions, permissions, memories and scheduled tasks. A current project workspace is identified by a GitHub repository; the first session that uses it in an environment resolves a managed checkout in that environment, so the same logical project may have different checkouts in different environments. Legacy projects may still point to one fixed folder. A session without a selected project uses its environment's scratch workspace. A project workspace can be archived but not deleted; once archived, no new session starts in it and its sessions take no new messages.
+A workspace groups sessions, instructions, permissions, memories and scheduled tasks. A repository workspace is identified by a GitHub repository; the first session that uses it in an environment resolves a managed checkout in that environment, so the same logical project may have different checkouts in different environments. Desktop can also bind a project directly to a local folder on its managed Mac server. A session without a selected project uses its environment's scratch workspace. A project workspace can be archived but not deleted; once archived, no new session starts in it and its sessions take no new messages.
 
 The three workspace kinds are project, scratch and hub. Every environment owns one scratch workspace; the optional hub brings together all of the user's projects, as described [below](#hub). A workspace can carry instructions of its own (the project's rules, what to avoid) and tool switches; the instructions go to the model along with each session's instructions.
 
 ## Environment
 
-Where a session's command and file tools run. A deployment advertises sandbox providers, such as a Mac runner or Cloudflare; each environment is one sandbox created by one provider and has its own scratch workspace. Every new user gets a non-deletable first environment and may add more. A session keeps the environment selected when it starts: a GitHub project resolves its checkout there, a session without a project uses that environment's scratch workspace, a legacy fixed-folder project uses its original environment, and subagents follow their parent. See [sandbox providers](/engine/sandbox) and the [environment protocol](/integrate/protocol/workspaces).
+Where a session's command and file tools run. A deployment advertises sandbox providers, such as a Mac runner or Cloudflare; each environment is one sandbox created by one provider and has its own scratch workspace. Every new user gets a non-deletable first environment and may add more. A session keeps the environment selected when it starts: a GitHub project resolves its checkout there, a session without a project uses that environment's scratch workspace, a local folder project uses its original environment, and subagents follow their parent. See [sandbox providers](/engine/sandbox) and the [environment protocol](/integrate/protocol/workspaces).
 
 ## Session (thread)
 

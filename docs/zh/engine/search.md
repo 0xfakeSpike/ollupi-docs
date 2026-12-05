@@ -50,10 +50,6 @@ Ollupi 有三条互不相干的搜索路径：查自己的会话、消息、定�
 
 `workspaceId` 非空时前三类都再加一条 `<列> = ?`：会话看 `threads.workspace_id`，消息和任务看所属会话的。当前会话总有工作区；省略项目创建的会话归入所选环境的 scratch 工作区。记忆查全局记忆加这个工作区的记忆，和这个工作区的会话实际载入的一致；不带 `workspaceId` 时查用户的全部工作区数据和全部记忆。
 
-::: info 演进
-`b9b330f` 重写搜索时，带 `workspaceId` 的记忆只查这个工作区，漏掉了用户在哪里都看得到的全局记忆。`8328c82` 让它同时查全局和这个工作区。
-:::
-
 ### 返回
 
 `SearchResult` 嵌入 `Found`，所以四个数组是平铺的：`threads`、`messages`、`cronJobs`、`memories`。没有命中时是空数组，不是 `null`。
@@ -66,11 +62,6 @@ Ollupi 有三条互不相干的搜索路径：查自己的会话、消息、定�
 | `memories` | `MemoryRow` | 记忆整行，含 `topic`、`text`、`kind`、`scope`、`status`、`sources` |
 
 `snippet` 由引擎生成，只围绕**第一个词**：在正文里按 Unicode 小写找到第一个词，取前后各 40 个字符（`snippetRunes`），把空白折叠成单个空格，两端被截断时加 `…`。所以片段一定含第一个词，其余词可能不在其中。高亮不在引擎里，引擎只返回原样的 `snippet`。字段的协议定义见[搜索协议](/zh/integrate/protocol/search)。
-
-::: info 演进
-- 以前查询没有长度、词数和时间的上限，短词也走索引。`6ecaaea` 加上 200 个字符、8 个词和 5 秒的上限，短于 3 个字符的词只扫调用者自己的消息。
-- 定时任务那一组的协议字段以前叫 `tasks`，代码里早已叫 cron job（`store.Found.CronJobs`）。`d43d78b`（v0.17.2）把字段改成 `cronJobs`，协议契约的 sha256 随之改变，客户端要读新名字。
-:::
 
 ## 索引与一致性
 

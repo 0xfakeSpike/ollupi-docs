@@ -69,10 +69,6 @@
 | `-32602` `limit must be 1 to 100` | `limit` 超出范围；`0` 或不给时按 20 |
 | `-32017` `the search took too long; try longer or fewer words` | 5 秒内没查完 |
 
-::: info 演进
-v0.12.1 的查询没有长度上限，也不会超时；带 `workspaceId` 时记忆组还包括全局记忆。`6ecaaea` 加了 200 个字符、8 个词的上限，`3b1eb1b` 把这两个数写进契约，超时有了自己的错误码 `searchTimedOut`。`b9b330f` 重写搜索时，带工作区的记忆组只查这个工作区范围，`8328c82`（v0.17.2）把全局记忆加回来。`499f96f` 把 `MessageHit.threadTitle` 改名为 `title`，`tasks` 的元素换成 `CronJobRow`；`d43d78b`（v0.17.2）把 `tasks` 改名为 `cronJobs`，契约的 sha256 随之改变。
-:::
-
 ## 匹配的几处细节
 
 - **子串，不是分词。** 会话、消息、任务用 SQL 的 `LIKE '%词%'`，所以 `deploy` 也匹配 `redeployed`。`%`、`_` 按字面匹配。大小写不敏感只对 ASCII 字母成立。消息组里三个字符以上的词还会经三元组索引 `items_search` 筛一遍，用来加快查询。

@@ -1,6 +1,6 @@
 # 工作区
 
-工作区（workspace）是项目身份，不再等同于某个环境里的固定目录。GitHub 项目工作区保存 repository URL；每条会话选择执行环境，并在该环境下使用自己的 managed checkout。`workspace` provider 的命令和文件工具在这个 checkout 中运行。scratch、hub 与尚未迁移的本地导入仍带固定环境。工作区还保存说明、provider 取舍和类型（`project`、`scratch` 或 `hub`）。见[持久化](/zh/engine/persistence#表和关系)、[网关协议](/zh/integrate/protocol/workspaces)、[沙箱](/zh/engine/sandbox)。
+工作区（workspace）是项目身份，不再等同于某个环境里的固定目录。GitHub 项目工作区保存 repository URL；每条会话选择执行环境，并在该环境下使用自己的 managed checkout。`workspace` provider 的命令和文件工具在这个 checkout 中运行。未关联仓库的本地文件夹、scratch 和 hub 使用固定环境。工作区还保存说明、provider 取舍和类型（`project`、`scratch` 或 `hub`）。见[持久化](/zh/engine/persistence#表和关系)、[网关协议](/zh/integrate/protocol/workspaces)、[沙箱](/zh/engine/sandbox)。
 
 ## 为什么这样设计
 
@@ -17,7 +17,7 @@
 
 ### 一个工作区是什么
 
-`account.Workspace` 保存 ID、名称、GitHub 地址、种类、说明、provider 开关、权限和归档时间。导入本地已有目录时暂存原目录和对应环境；第一次在该环境准备 repository 后会把它复制到 managed checkout，并清空工作区的 `Root`。通过仓库地址新建的项目从一开始就没有固定目录。
+`account.Workspace` 保存 ID、名称、GitHub 地址、种类、说明、provider 开关、权限和归档时间。本地文件夹项目保存原目录和对应环境，直接在原目录执行。已关联 GitHub 仓库的导入项目按下文规则准备 checkout。通过仓库地址新建的项目从一开始就没有固定目录。
 
 新会话为项目选择一个执行环境。没有指定项目时，会话使用所选环境自带的临时工作区。没有指定环境时优先使用导入目录所在环境，其次使用用户的第一个环境。会话和子 agent 保留创建时的环境。
 
@@ -44,11 +44,11 @@ hub 里的会话以 `hub-main-agent` 运行：`app.queue`（`app/turns.go`）在
 
 ### 添加
 
-`workspace/add` 保存规范化的 GitHub 仓库地址。传入 `path` 时，Ollupi 通过对应环境的 `Box.Directory` 校验已有目录；也可用 `workspace/linkRepository` 给旧项目补上仓库链接。
+`workspace/add` 接受仓库地址、本地绝对路径，或两者一起提供。只给路径时，工作区直接使用本机环境中的原目录。也可用 `workspace/linkRepository` 为文件夹项目关联 GitHub 仓库。
 
 环境首次使用项目时，Ollupi 通过该环境的 `sandbox.Box`，在第一个 root 下的 `repositories/<owner>/<repo>` 检出仓库。已有目录必须包含 `.git` 且 `remote.origin.url` 指向同一 GitHub repository，才会复用；否则拒绝覆盖。
 
-旧目录导入只在它所属环境首次准备时迁移：要求是独立、自包含的 Git checkout，没有 alternates；Ollupi 用 `cp -pPR` 复制完整工作树、暂存区、未跟踪与忽略文件到临时目录，校验后原子发布为 managed checkout，再清空数据库里的旧 `Root`。原目录始终保留，不移动也不删除。其他环境不会复制这个导入，而是自行 clone。私有仓库凭据必须在实际执行 clone 的 provider/runner 中可用。
+已关联仓库的导入目录只在它所属环境首次准备时迁移：要求是独立、自包含的 Git checkout，没有 alternates；Ollupi 用 `cp -pPR` 复制完整工作树、暂存区、未跟踪与忽略文件到临时目录，校验后原子发布为 managed checkout，再清空数据库里的旧 `Root`。原目录始终保留，不移动也不删除。其他环境不会复制这个导入，而是自行 clone。私有仓库凭据必须在实际执行 clone 的 provider/runner 中可用。
 
 ### 一轮里的工作区
 
@@ -98,10 +98,6 @@ hub 里的会话以 `hub-main-agent` 运行：`app.queue`（`app/turns.go`）在
 命令在哪里跑、受什么限制（网络、禁读路径、输出上限等）是环境 provider 的事。核心只依赖 `pkg/sandbox/contract.go`，不再有 `sandbox.Config` 或内置本机 provider。
 
 工具的描述对所有会话是同一份：`run_command` 说它在会话的环境里运行，`work_dir` 默认是项目根目录、不在项目里时是环境文件夹，具体是哪个环境、什么限制、能否申请全权，让模型看系统提示词的 `# ENVIRONMENT`（`workspace.Describe`）。
-
-::: info 演进
-以前这个提供者由宿主用 `workspace.New` 建好放进 `Tools`，配置里还有 `workspace_dirs`（不在工作区的命令目录，默认 `<home>/scratch`）和沙箱的各项（`sandbox_mode`、`network`、`allowed_domains`、`deny_read`、`max_output_bytes` 等），命令目录和沙箱规则直接写进 `run_command` 的描述。环境变成提供者的沙箱之后，这些都归了提供者：不在工作区的命令在各自环境的文件夹里跑，文件夹在哪由提供者决定（桌面端把默认身份的第一个环境放在 `<home>/scratch`）。
-:::
 
 ### 命令
 

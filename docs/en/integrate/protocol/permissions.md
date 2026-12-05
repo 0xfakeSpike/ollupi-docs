@@ -4,9 +4,7 @@ Permission settings decide which of the agent's tool calls run at once, which as
 
 Whether a call needs asking, and how to answer once it does, is on [approvals and questions](/integrate/protocol/approvals); how rules are evaluated and commands parsed is on the engine's [permissions and approvals](/engine/permissions). This page covers only what a client can see.
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every method, notification, type and real message, is [in Chinese](/zh/integrate/protocol/permissions).
-:::
+[Full guide in Chinese](/zh/integrate/protocol/permissions)
 
 The full page covers:
 

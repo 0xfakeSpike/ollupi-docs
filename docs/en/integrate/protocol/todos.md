@@ -13,9 +13,7 @@ Todos are the user's own list. It spans every project and outlives any one sessi
 ],"seq":28}}
 ```
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every method, notification, type and real message, is [in Chinese](/zh/integrate/protocol/todos).
-:::
+[Full guide in Chinese](/zh/integrate/protocol/todos)
 
 The full page covers:
 

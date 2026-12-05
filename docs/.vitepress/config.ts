@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { defineConfig, type DefaultTheme, type MarkdownRenderer } from 'vitepress'
 
 const base = '/ollupi-docs/'
@@ -6,7 +8,7 @@ const repository = 'https://github.com/0xfakeSpike/ollupi'
 // The site is English first: docs/en/ is served at the root and docs/zh/ under
 // /zh/, with the same paths. Each sidebar is written once with both titles and
 // built per locale.
-type Entry = { en: string; zh: string; link: string; zhOnly?: boolean }
+type Entry = { en: string; zh: string; link: string }
 type Group = { en: string; zh: string; items: Entry[] }
 
 // One sidebar per reader group. The key is the URL folder; every page of a
@@ -23,29 +25,45 @@ const about: Group[] = [
     ],
   },
   {
-    en: 'Benchmarks',
-    zh: '基准',
+    en: 'Project reference',
+    zh: '项目参考',
     items: [
+      { en: 'Feature index', zh: '功能索引', link: 'reference/features' },
+      { en: 'Glossary', zh: '术语表', link: 'reference/glossary' },
       { en: 'Benchmarks', zh: '性能基准', link: 'benchmarks/' },
-      { en: 'What we measure next', zh: '接下来要测的', link: 'benchmarks/plan' },
+      { en: 'Roadmap', zh: '路线图', link: 'roadmap' },
     ],
   },
 ]
 
-const more: Group[] = [
+const protocol: Group[] = [
   {
-    en: 'Plans',
-    zh: '计划',
-    items: [{ en: 'Roadmap', zh: '路线图', link: 'roadmap' }],
+    en: 'Gateway protocol',
+    zh: '网关协议',
+    items: [
+      { en: 'Gateway protocol', zh: '网关协议', link: 'integrate/protocol' },
+      { en: 'Writing a client', zh: '写一个客户端', link: 'integrate/client' },
+      { en: 'Protocol type index', zh: '协议类型索引', link: 'integrate/protocol-types' },
+    ],
   },
   {
-    en: 'Reference',
-    zh: '参考',
+    en: 'Protocol methods',
+    zh: '协议方法',
     items: [
-      { en: 'Glossary', zh: '术语表', link: 'reference/glossary' },
-      { en: 'Design decisions', zh: '设计决策', link: 'reference/decisions' },
-      { en: 'History', zh: '开发历程', link: 'reference/history' },
-      { en: 'Feature list', zh: '功能清单', link: 'reference/features', zhOnly: true },
+      { en: 'Sessions', zh: '会话', link: 'integrate/protocol/threads' },
+      { en: 'Turns and items', zh: '一轮与条目', link: 'integrate/protocol/turns' },
+      { en: 'Approvals and questions', zh: '审批与提问', link: 'integrate/protocol/approvals' },
+      { en: 'Permissions', zh: '权限', link: 'integrate/protocol/permissions' },
+      { en: 'Workspaces and environments', zh: '工作区与执行环境', link: 'integrate/protocol/workspaces' },
+      { en: 'Models, tools and MCP', zh: '模型、工具与 MCP', link: 'integrate/protocol/models-tools' },
+      { en: 'Users and presence', zh: '身份与在场时间', link: 'integrate/protocol/users-presence' },
+      { en: 'Devices and client tools', zh: '设备与客户端工具', link: 'integrate/protocol/devices' },
+      { en: 'Scheduled tasks', zh: '定时任务', link: 'integrate/protocol/cron' },
+      { en: 'Memory', zh: '记忆', link: 'integrate/protocol/memory' },
+      { en: 'Search', zh: '搜索', link: 'integrate/protocol/search' },
+      { en: 'Settings', zh: '设置', link: 'integrate/protocol/settings' },
+      { en: 'Todos', zh: '待办', link: 'integrate/protocol/todos' },
+      { en: 'Usage', zh: '用量', link: 'integrate/protocol/usage' },
     ],
   },
 ]
@@ -70,44 +88,21 @@ const sections: Record<string, Group[]> = {
   ],
   integrate: [
     {
-      en: 'Integration guide',
-      zh: '引擎集成指南',
+      en: 'Integrate with Go',
+      zh: 'Go 服务集成',
       items: [
         { en: 'Embed the engine', zh: '把引擎嵌进服务', link: 'integrate/embed' },
-        { en: 'Multi-user deployment', zh: '多用户与分片部署', link: 'integrate/deploy' },
-        { en: 'Capacity and rate limits', zh: '容量规划与限流', link: 'integrate/capacity' },
         { en: 'Extension points', zh: '扩展点', link: 'integrate/extend' },
+        { en: 'Config reference', zh: '配置参考', link: 'integrate/config' },
+      ],
+    },
+    {
+      en: 'Deploy and operate',
+      zh: '部署与运维',
+      items: [
+        { en: 'Sandboxes and shards', zh: '部署沙箱与分片', link: 'integrate/deploy' },
+        { en: 'Capacity and rate limits', zh: '容量规划与限流', link: 'integrate/capacity' },
         { en: 'Operations', zh: '运维', link: 'integrate/operations' },
-        { en: 'Config reference', zh: 'Config 参考', link: 'integrate/config' },
-      ],
-    },
-    {
-      en: 'Gateway protocol',
-      zh: '网关协议',
-      items: [
-        { en: 'Gateway protocol', zh: '网关协议', link: 'integrate/protocol' },
-        { en: 'Writing a client', zh: '写一个客户端', link: 'integrate/client' },
-        { en: 'Protocol type index', zh: '协议类型索引', link: 'integrate/protocol-types' },
-      ],
-    },
-    {
-      en: 'Protocol methods',
-      zh: '协议方法',
-      items: [
-        { en: 'Sessions', zh: '会话', link: 'integrate/protocol/threads' },
-        { en: 'Turns and items', zh: '一轮与条目', link: 'integrate/protocol/turns' },
-        { en: 'Approvals and questions', zh: '审批与提问', link: 'integrate/protocol/approvals' },
-        { en: 'Permissions', zh: '权限', link: 'integrate/protocol/permissions' },
-        { en: 'Workspaces and environments', zh: '工作区与执行环境', link: 'integrate/protocol/workspaces' },
-        { en: 'Models, tools and MCP', zh: '模型、工具与 MCP', link: 'integrate/protocol/models-tools' },
-        { en: 'Users and presence', zh: '身份与在场时间', link: 'integrate/protocol/users-presence' },
-        { en: 'Devices and client tools', zh: '设备与客户端工具', link: 'integrate/protocol/devices' },
-        { en: 'Scheduled tasks', zh: '定时任务', link: 'integrate/protocol/cron' },
-        { en: 'Memory', zh: '记忆', link: 'integrate/protocol/memory' },
-        { en: 'Search', zh: '搜索', link: 'integrate/protocol/search' },
-        { en: 'Settings', zh: '设置', link: 'integrate/protocol/settings' },
-        { en: 'Todos', zh: '待办', link: 'integrate/protocol/todos' },
-        { en: 'Usage', zh: '用量', link: 'integrate/protocol/usage' },
       ],
     },
   ],
@@ -170,11 +165,9 @@ const sections: Record<string, Group[]> = {
       ],
     },
     {
-      en: 'Brand and release',
-      zh: '品牌与发布',
+      en: 'Release',
+      zh: '发布',
       items: [
-        { en: 'Brand', zh: '品牌', link: 'desktop/brand' },
-        { en: 'Design language', zh: '设计语言', link: 'desktop/design' },
         { en: 'Build and release', zh: '构建与发布', link: 'desktop/release' },
       ],
     },
@@ -190,13 +183,15 @@ const sections: Record<string, Group[]> = {
       ],
     },
   ],
-  reference: more,
+  reference: about,
 }
 
 // Pages outside a section folder that show a section's sidebar.
 const shared: Record<string, Group[]> = {
   'benchmarks/': about,
-  roadmap: more,
+  roadmap: about,
+  'integrate/protocol': protocol,
+  'integrate/client': protocol,
 }
 
 function sidebar(lang: 'en' | 'zh'): DefaultTheme.SidebarMulti {
@@ -204,30 +199,31 @@ function sidebar(lang: 'en' | 'zh'): DefaultTheme.SidebarMulti {
   const build = (groups: Group[]) =>
     groups.map((group) => ({
       text: group[lang],
-      items: group.items
-        .filter((item) => lang === 'zh' || !item.zhOnly)
-        .map((item) => ({ text: item[lang], link: prefix + item.link })),
+      items: group.items.map((item) => ({ text: item[lang], link: prefix + item.link })),
     }))
   const result: DefaultTheme.SidebarMulti = {}
-  for (const [section, groups] of Object.entries(sections)) result[prefix + section + '/'] = build(groups)
+  // VitePress matches equal-depth prefixes in insertion order (e.g. /integrate/client and /integrate/).
   for (const [path, groups] of Object.entries(shared)) result[prefix + path] = build(groups)
+  for (const [section, groups] of Object.entries(sections)) result[prefix + section + '/'] = build(groups)
   return result
 }
 
 function nav(lang: 'en' | 'zh'): DefaultTheme.NavItem[] {
   const p = lang === 'en' ? '/' : '/zh/'
   const t = (en: string, zh: string) => (lang === 'en' ? en : zh)
-  const more: DefaultTheme.NavItemWithLink[] = [
-    { text: t('Roadmap', '路线图'), link: p + 'roadmap' },
-    { text: t('Glossary', '术语表'), link: p + 'reference/glossary' },
-    { text: t('Design decisions', '设计决策'), link: p + 'reference/decisions' },
-    { text: t('History', '开发历程'), link: p + 'reference/history' },
-  ]
-  if (lang === 'zh') more.push({ text: '功能清单', link: p + 'reference/features' })
   return [
-    { text: t('About', '了解'), link: p + 'intro/overview', activeMatch: `^${p}(intro|benchmarks)/` },
-    { text: t('Desktop app', '使用'), link: p + 'app/install', activeMatch: `^${p}app/` },
-    { text: t('Integrate', '接入'), link: p + 'integrate/embed', activeMatch: `^${p}integrate/` },
+    { text: t('About', '了解'), link: p + 'intro/overview', activeMatch: `^${p}(intro/|benchmarks/|reference/|roadmap$)` },
+    { text: t('Desktop app', '使用桌面端'), link: p + 'app/install', activeMatch: `^${p}app/` },
+    {
+      text: t('Develop & deploy', '开发与部署'),
+      activeMatch: `^${p}integrate/`,
+      items: [
+        { text: t('Deploy a server', '部署服务'), link: p + 'integrate/deploy' },
+        { text: t('Embed in Go', '嵌入 Go 服务'), link: p + 'integrate/embed' },
+        { text: t('Build a client', '编写客户端'), link: p + 'integrate/client' },
+        { text: t('Gateway protocol', '网关协议'), link: p + 'integrate/protocol' },
+      ],
+    },
     {
       text: t('Internals', '原理'),
       activeMatch: `^${p}(engine|desktop)/`,
@@ -237,7 +233,6 @@ function nav(lang: 'en' | 'zh'): DefaultTheme.NavItem[] {
       ],
     },
     { text: t('Articles', '文章'), link: p + 'articles/', activeMatch: `^${p}articles/` },
-    { text: t('More', '更多'), activeMatch: `^${p}(reference/|roadmap)`, items: more },
   ]
 }
 
@@ -303,6 +298,27 @@ export default defineConfig({
     const article = id.match(/^(en|zh)\/articles\/(?:\d+-)?([^/]+)\/index\.md$/)
     if (article) return `${article[1] === 'en' ? '' : 'zh/'}articles/${article[2]}.md`
     return id.startsWith('en/') ? id.slice('en/'.length) : id
+  },
+  // GitHub Pages serves static files. Retired URLs stay reachable outside search and the sitemap.
+  async buildEnd({ outDir }) {
+    const archive = 'https://github.com/0xfakeSpike/ollupi-docs/blob/01d8fcbca5cc8c74e03db9e25e1e3f4cd40600d5/docs/'
+    for (const lang of ['en', 'zh']) {
+      const prefix = lang === 'en' ? '' : 'zh/'
+      const redirects: Record<string, string> = {
+        'desktop/brand': 'https://github.com/0xfakeSpike/ollupi-desktop/tree/v0.8.23/assets/brand',
+        'desktop/design': 'https://github.com/0xfakeSpike/ollupi-desktop/blob/v0.8.23/packages/ui/DESIGN.md',
+        'reference/history': archive + lang + '/reference/history.md',
+        'reference/decisions': archive + lang + '/reference/decisions.md',
+        'benchmarks/plan': base + prefix + 'roadmap#benchmark-plan',
+      }
+      if (lang === 'zh') redirects['reference/backlog'] = base + 'zh/roadmap#client-plans'
+      for (const [route, target] of Object.entries(redirects)) {
+        const file = join(outDir, prefix, route + '.html')
+        await mkdir(dirname(file), { recursive: true })
+        const label = lang === 'zh' ? '查看文档' : 'View documentation'
+        await writeFile(file, `<!doctype html><html lang="${lang}"><meta charset="utf-8"><title>${label}</title><link rel="icon" href="${base}logo/favicon.svg"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="0;url=${target}"><a href="${target}">${label}</a></html>\n`)
+      }
+    }
   },
   locales: {
     root: {

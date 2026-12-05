@@ -4,9 +4,7 @@ Tools are the actions a model can call. The `tool` package is the runtime port: 
 
 One call is one item, folded from the call, approval, start and result records in the log, so every stage of it can be read back after a restart; see [Execution model](/engine/execution) and [Persistence and recovery](/engine/persistence).
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every detail and code reference, is [in Chinese](/zh/engine/tools).
-:::
+[Full guide in Chinese](/zh/engine/tools)
 
 The full page covers:
 

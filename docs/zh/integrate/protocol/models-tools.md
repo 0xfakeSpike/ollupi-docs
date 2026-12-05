@@ -22,10 +22,6 @@
 
 因为内置工具名不含 `__`，而 MCP 工具名总含 `__`，客户端只看工具名就能分出是不是 MCP 工具；提供方另见条目的 `server`。
 
-::: info 演进
-v0.12.1 的 MCP 服务器由宿主在配置里给出，所有用户共用，协议里只能看状态。`3580e6f` 把服务器按用户存进数据库，加了 `mcpServer/set`、`mcpServer/delete` 和 `mcpServer/changed`，`mcpServer/list` 改成同时给配置和状态；环境变量和请求头的值按原样使用，不再展开 `${NAME}`。
-:::
-
 ## 典型流程
 
 客户端连上之后读一次目录，之后按需刷新：
@@ -218,10 +214,6 @@ invalid message: connection "nope" is unavailable; restore it in Settings or sel
 | `read_conversation` | `hub` | `HubReadConversation` | `HubTurns` |
 
 中枢工具只有宿主开了 hub 时才有，而且只有 hub 工作区里的顶层会话（`hub-main-agent`）能调用，类型的字段见[中枢的工具](/zh/engine/hub#工具)。`builtinTools` 按工具名作键。条目里的 `arguments` 是 JSON **文本**，要客户端自己解析；`result.output` 是工具返回的任意 JSON。
-
-::: info 演进
-v0.12.1 只有一个子 agent 工具 `Agent`，输出不进契约。`8c1414f` 把子 agent 工具按角色命名为 `general-sub-agent`、`browser-sub-agent`，`f7c5cb8` 给派发的输出定了类型 `SubagentLaunched`。更早，定时任务的四个工具和 `memory_search` 曾经在契约里，`f4afff2` 把它们移出去，改成通用调用。
-:::
 
 ### Plan 和 PlanStep
 
@@ -426,10 +418,6 @@ MCP 工具只带服务器给的 `title`、`destructiveHint`、`idempotentHint`�
 客户端要按 `tool/list` 实际返回的来，不同宿主装的不一样。
 
 契约里另有一个 `providers` 段，只有 `cron`、`skills`、`memory` 三个。它不是全部提供方：上表里的 `workspace`、`plan`、`web` 等都不在里面。客户端不要拿它判断一个 `server` 合不合法。
-
-::: info 演进
-`providers` 段原来只有 `cron` 和 `skills`，`e5dbf12` 加入 `memory`。
-:::
 
 ## 错误与边界
 

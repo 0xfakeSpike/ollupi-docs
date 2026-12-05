@@ -1,12 +1,12 @@
 # 工作区与执行环境
 
-项目工作区代表一个 GitHub 仓库。执行环境决定会话的命令和文件操作在哪个沙箱运行。同一个项目可以在不同环境打开，各环境按需检出仓库并复用自己的副本。
+项目工作区可以登记 GitHub 仓库，也可以绑定本机已有文件夹。执行环境决定会话的命令和文件操作在哪个沙箱运行。同一个仓库项目可以在不同环境打开，各环境按需检出仓库并复用自己的副本。
 
 ## 概念与状态
 
 `environment/list` 返回已有环境、事件序号和当前部署提供的沙箱。每个用户的第一个环境不可删除。可用的提供者由部署配置决定。Cloudflare bridge 配置后才会提供 Cloudflare 沙箱，Desktop 也可以继续打开已有的本机环境。
 
-`thread/start` 接受 `workspaceId` 和 `environmentId`。只有带 `githubUrl` 的 repository project 可为新会话选择任意属于本人的环境；scratch、hub 和未链接仓库的旧固定目录 project 只能用保存的环境。省略环境时使用工作区保存的导入环境，没有时使用用户的第一个环境。省略工作区时使用所选环境的 scratch 工作区。会话始终保存创建时的工作区和环境，子 agent 继承两者。
+`thread/start` 接受 `workspaceId` 和 `environmentId`。只有带 `githubUrl` 的 repository project 可为新会话选择任意属于本人的环境；scratch、hub 和未链接仓库的固定目录 project 只能用保存的环境。省略环境时使用工作区保存的导入环境，没有时使用用户的第一个环境。省略工作区时使用所选环境的 scratch 工作区。会话始终保存创建时的工作区和环境，子 agent 继承两者。
 
 `workspace/list` 返回保存的工作区描述。新登记的仓库可以还没有检出，因此 `rootPath` 和 `environmentId` 可以是空字符串。需要某个环境里的绝对路径时使用 `workspace/resolve`。
 
@@ -14,7 +14,7 @@
 
 | `kind` | 用途 |
 | --- | --- |
-| `project` | 项目。当前 `workspace/add` 新建的是 GitHub repository project；旧固定目录 project 可通过 `workspace/linkRepository` 补上仓库链接，链接前仍固定在原环境。 |
+| `project` | 项目。仓库项目可跨环境检出。本地文件夹项目 可通过 `workspace/linkRepository` 补上仓库链接，链接前仍固定在原环境。 |
 | `scratch` | 环境自带的临时工作区。 |
 | `hub` | 用户的中枢工作区，由 `workspace/startHub` 按需创建。 |
 
@@ -40,10 +40,10 @@
 
 | 参数 | 类型 | 说明 |
 |---|---|---|
-| `githubUrl` | string | GitHub 仓库的 HTTPS 或 SSH clone 地址 |
+| `githubUrl?` | string | GitHub 仓库的 HTTPS 或 SSH clone 地址。省略时必须提供本地绝对路径 |
 | `name?` | string | 工作区名称。省略时使用仓库名或导入目录名 |
-| `path?` | string | 导入一个已有目录。省略时仅登记仓库，检出延后到环境首次使用项目时 |
-| `environmentId?` | string | 导入目录所在的环境。省略时使用第一个环境 |
+| `path?` | string | 单独提供绝对路径会绑定本机文件夹。与仓库地址一起提供时导入已有 checkout |
+| `environmentId?` | string | 仓库导入使用指定环境或默认环境。单独绑定文件夹仅支持提供者声明 `localFolders` 的首个本机环境 |
 
 结果是 `workspace: WorkspaceRow`。同一个用户再次添加同一个仓库时会返回已有项目。已有项目已归档时会恢复。
 
@@ -188,10 +188,6 @@
 
 删除环境前需要处理仍引用这个环境的会话和工作区。沙箱的清理由提供者负责。
 
-::: info 演进
-v0.12.1 的 `environment/add` 遇到同名环境时返回已有的那一行，`environment/delete` 返回删掉的那一行，`workspace/add` 对已有的工作区也发通知。`b9b330f` 把每个操作改成一次检查加一个事务，同名环境直接拒绝；`499f96f` 让通知只来自存储的变更流，没写库就没有通知，`environment/delete` 也改成返回 `{}`。之后 `environment/add` 的 `kind`（只能是 `machine`）换成了 `provider` 和 `config`，`environment/list` 多了 `providers`；以前本机环境（`kind` 为 `local`）删不掉，现在删不掉的是用户的第一个环境。
-:::
-
 ## 工作区文件、Git 与终端
 
 这些操作都在工作区实际所在的沙箱里执行。仓库项目可以在多个环境各有一份受管检出，所以参数除 `workspaceId` 外都接受可选的 `environmentId`；省略时按工作区导入目录或用户的第一个环境解析。路径都是相对工作区根目录、用 `/` 分隔，不能借符号链接越出根目录。
@@ -243,8 +239,8 @@ v0.12.1 的 `environment/add` 遇到同名环境时返回已有的那一行，`e
 |---|---|---|
 | `id` | string | UUID |
 | `name` | string | 1 到 120 字符，不能为空白 |
-| `environmentId` | string | 导入目录所在的环境。仓库项目无导入目录时可以为空 |
-| `rootPath` | string | 持久化的导入目录，可以为空。用 `workspace/resolve` 获得所选环境已知的展示路径 |
+| `environmentId` | string | 本地文件夹或导入目录所在的环境。仅登记仓库时可以为空 |
+| `rootPath` | string | 绑定的本地文件夹或导入目录，可以为空。用 `workspace/resolve` 获得所选环境已知的展示路径 |
 | `githubUrl?` | string | 项目对应的 GitHub 仓库地址 |
 | `kind` | `WorkspaceKind` | `project`、`scratch` 或 `hub`，见[工作区的种类](#工作区的种类) |
 | `instructions?` | string | 工作区说明，见 [workspace/updateInstructions](#workspace-updateinstructions)；为空时不出现 |
@@ -271,11 +267,11 @@ ID 和时间精度不一，是因为升级到 v0.12.0 时 migration 0007 在 SQL
 
 ### SandboxProviderRow
 
-`id` 和 `name` 标识提供者。`providers` 列出当前可用的提供者。管理员可以收到 `endpoint` 地址、`tokenConfigured` 状态，以及提供者声明的 Sandbox 基目录 `rootPath`。响应里没有 token 值。
+`id` 和 `name` 标识提供者，`localFolders: true` 表示支持绑定本地文件夹。`providers` 列出当前可用的提供者。管理员可以收到 `endpoint` 地址、`tokenConfigured` 状态，以及提供者声明的 Sandbox 基目录 `rootPath`。响应里没有 token 值。
 
 ### WorkspaceKind 和 WorkspaceProviders
 
-`WorkspaceKind` 是返回行里的字符串枚举 `project`、`scratch`、`hub`；当前 `workspace/add` 没有 `kind` 参数，它只登记 GitHub repository project。`WorkspaceProviders` 是 `{enabled?: string[], disabled?: string[]}`，空列表不发。
+`WorkspaceKind` 是返回行里的字符串枚举 `project`、`scratch`、`hub`；当前 `workspace/add` 没有 `kind` 参数，登记仓库或本地文件夹都会得到 project。`WorkspaceProviders` 是 `{enabled?: string[], disabled?: string[]}`，空列表不发。
 
 ### 参数类型
 
@@ -285,7 +281,7 @@ ID 和时间精度不一，是因为升级到 v0.12.0 时 migration 0007 在 SQL
 
 | 错误码 | 本模块里的触发条件 |
 |---|---|
-| `-32602` | 缺必填参数；路径无效、不为空、在工作区里面或已是别的工作区；名称不合法或重名；环境的 `provider` 不是部署提供的或 `config` 被提供者拒绝；会话为 scratch、hub 或旧固定目录 project 指定了不同环境；说明超长；提供方名字不存在；删第一个环境或在用的环境；权限设置不合法 |
+| `-32602` | 缺必填参数；路径无效、不为空、在工作区里面或已是别的工作区；名称不合法或重名；环境的 `provider` 不是部署提供的或 `config` 被提供者拒绝；会话为 scratch、hub 或固定目录 project 指定了不同环境；说明超长；提供方名字不存在；删第一个环境或在用的环境；权限设置不合法 |
 | `-32004` | 工作区或环境不存在，或属于别的用户（ID 为空也是这样）；`thread/start` 的 `workspaceId`、`environmentId` 也一样 |
 | `-32014` | 在已归档的工作区里开会话或开始新的一轮 |
 | `-32000` | 环境的沙箱打不开；删环境后提供者清沙箱失败；`updateProviders` 取工具清单失败；文件、Git 或终端操作的底层沙箱调用失败 |
@@ -294,7 +290,7 @@ ID 和时间精度不一，是因为升级到 v0.12.0 时 migration 0007 在 SQL
 
 - **项目路径按会话的环境解析。** 受管检出放在环境根目录下的 `repositories/<owner>/<repo>`。存在同仓库的有效检出时直接使用。
 - **"同一个文件夹"由 Box 判断。** 本机按文件身份判断，经过链接到达的同一个文件夹算一个；云沙箱只比较路径字符串。
-- **新建环境时不建沙箱。** `environment/add` 只查提供者和设置，沙箱第一次用到时才建；那时建不出来，用到它的调用才失败：命令和文件调用的错误前缀是 `workspace: the environment of the conversation:`，带命令工具的一轮以 `run: the environment of the conversation: ...` 失败，见[云沙箱](/zh/integrate/extend#云沙箱)。
+- **新建环境时不建沙箱。** `environment/add` 只查提供者和设置，沙箱第一次用到时才建；那时建不出来，用到它的调用才失败：命令和文件调用的错误前缀是 `workspace: the environment of the conversation:`，带命令工具的一轮以 `run: the environment of the conversation: ...` 失败，见[云沙箱](/zh/integrate/extend#sandbox-provider)。
 - **删环境不一定删干净。** 行先删，沙箱后清；清失败时客户端收到 `-32000`，沙箱可能留在提供者那里。
 
 ## 代码位置

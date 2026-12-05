@@ -39,13 +39,9 @@ v0.16.0 把引擎重建为以对话日志为中心，库换成 `data/store.sqlit
 
 模型请求失败的错误不带服务商的响应正文，只留 HTTP 状态码（`pkg/llm/connection.go` 的 `safeRequestError`），所以失败原因可以交给运维看，不会带出对话内容。
 
-::: info 演进
-v0.16.0 之前引擎往 `log/slog` 写大量步骤日志；`bb13d13` 删除了那套逐步日志。当前只在少数不能通过调用方或会话表达的后台错误上重新使用 `slog`，不要把它当完整 trace。
-:::
-
 ## 监控
 
-引擎没有指标接口，路线图第 4 项计划补上，见[路线图](/zh/roadmap)。在那之前能用的信号有三种。
+可以从以下三个地方查看引擎运行状态。
 
 **feed。** `h.Store.Feed().SubscribeAll(fn)` 收到每一次提交的事件（`store.Event`）：`Change.Entries` 是这次追加的日志条目，`Change.Header` 是会话的最新状态。回调由 feed 的单一 dispatcher 串行执行，不在写事务 goroutine 上；但慢回调会阻塞所有后续事件，并延迟正在等待本批通知完成的 `Update`。回调只做快速、无阻塞的计数或入队：
 
@@ -178,8 +174,8 @@ SELECT shard_id, count(*) FROM placements GROUP BY shard_id;
 | 一轮失败：`run: model call: model request failed; check the selected connection and try again` | 请求没拿到 HTTP 状态码，比如网络不通 | 查到服务商的网络 |
 | 一轮失败：`run: model call: llm: the provider sent nothing for 3m0s` | 服务商 3 分钟没有发回任何字节 | 查服务商状态；这次尝试被放弃 |
 | 一轮失败：`run: the permission settings: ...` | 某一层权限规则提到了这个用户没有的工具 | 部署层的规则在 `Permissions` 里改；用户、工作区、会话层由客户端改 |
-| 一轮失败：`run: the tools of the user: ...` | 建这个用户的工具注册表失败：provider 或工具重名，或他的第一个执行环境打不开（`mcp: the first environment of the user: ...`） | 见[扩展点](/zh/integrate/extend#命名)和[云沙箱](/zh/integrate/extend#云沙箱) |
-| 一轮失败：`run: the environment of the conversation: ...` | 会话所在执行环境的沙箱打不开，提供者的 `Open` 返回了错误 | 查提供者；下次用到时会重新打开，见[云沙箱](/zh/integrate/extend#云沙箱) |
+| 一轮失败：`run: the tools of the user: ...` | 建这个用户的工具注册表失败：provider 或工具重名，或他的第一个执行环境打不开（`mcp: the first environment of the user: ...`） | 见[扩展点](/zh/integrate/extend#工具-provider)和[云沙箱](/zh/integrate/extend#sandbox-provider) |
+| 一轮失败：`run: the environment of the conversation: ...` | 会话所在执行环境的沙箱打不开，提供者的 `Open` 返回了错误 | 查提供者；下次用到时会重新打开，见[云沙箱](/zh/integrate/extend#sandbox-provider) |
 | 重启后一些工具调用失败，提示 `the call was cut off when the run that made it stopped; ...` | 上个进程退出时它们正在执行，可能已生效，引擎不重跑 | 按设计如此，见[持久化](/zh/engine/persistence) |
 
 ## 代码位置

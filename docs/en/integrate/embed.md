@@ -12,14 +12,4 @@ The engine uses SQLite's FTS5: build and test with `-tags sqlite_fts5` (or set `
 
 `Home` contains `data/store.sqlite`, the private `data/deployment.sqlite` configuration database and `attachments/`. The deployment database holds the model catalog; the standalone launcher also stores saved Cloudflare/Mac endpoints there. Runtime writes use one serialized writer and snapshot reads use four read-only connections. An embedded deployment must configure at least one `sandbox.Provider` and name its default provider; there is no built-in local sandbox.
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with a minimal host and a link to the runnable quickstart, is [in Chinese](/zh/integrate/embed).
-:::
-
-The full page covers:
-
-- What the host is responsible for: what `host.New` assembles, what `Run`, `Gateway.Serve` and `Close` do, and what is left to the host
-- A minimal host, and what to watch for in it
-- Before going live
-- Startup checks, common errors, and a quickstart that runs a turn with a temporary data directory
-- Code locations
+Run the [Go quickstart](https://github.com/0xfakeSpike/ollupi/tree/v0.35.19/examples/quickstart) for an end-to-end example. The [full host setup guide in Chinese](/zh/integrate/embed) also covers startup checks and deployment settings.

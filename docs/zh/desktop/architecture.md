@@ -77,3 +77,5 @@ Renderer 的网关流量不经过主进程。主进程只解析当前服务器�
 | `apps/desktop/src/shared/browserTools.ts` | Desktop 声明的浏览器工具目录 |
 | Ollupi `cmd/ollupi`、`server/` | 网关与运行时装配 |
 | Mac runner `main.go` | 外部工作区、命令、文件和终端服务 |
+
+界面组件与品牌用法见 Desktop 仓库的[设计规范](https://github.com/0xfakeSpike/ollupi-desktop/blob/v0.8.23/packages/ui/DESIGN.md)。

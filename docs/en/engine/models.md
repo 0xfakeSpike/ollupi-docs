@@ -13,9 +13,7 @@ Models come from the deployment catalog stored in `data/deployment.sqlite`. Each
 
 `settings.model` chooses a user's default conversation model and falls back to the catalog's first model if that choice is unavailable. `settings.learnModel` independently chooses memory learning; no valid choice means no learning calls. Embedders can replace `host.Config.Dial` or `ClientFor`, but catalog metadata remains authoritative for selectable models and limits.
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every detail and code reference, is [in Chinese](/zh/engine/models).
-:::
+[Full guide in Chinese](/zh/engine/models)
 
 The full page covers:
 

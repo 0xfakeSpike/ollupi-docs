@@ -4,9 +4,9 @@
 
 ## 为什么这样设计
 
-- **工具只经 `Box` 碰机器。** 命令、文件、附件、stdio MCP 服务器都走这个接口，本机与云沙箱是它的两种实现，见[设计决策 1](/zh/reference/decisions#_1-池化-runtime)。
+- **工具只经 `Box` 碰机器。** 命令、文件、附件、stdio MCP 服务器都走这个接口，本机与云沙箱是它的两种实现，见[池化的取舍](/zh/intro/why)。
 - **本机和云沙箱是同一种提供者。** 引擎只认 `Provider`：建沙箱、找回沙箱、删沙箱都由提供者做，引擎记下它留的状态。接一家云沙箱就是写一个提供者，不用改工具，宿主也不用自己记"哪个环境对应哪台机器"。
-- **用 Seatbelt。** 虚拟机隔离更强，但里面是 Linux，用不了 macOS 工具链；基础规则取自 OpenAI Codex，代理、拒绝日志和保护名参照 Anthropic 的 sandbox-runtime，见[设计决策 20](/zh/reference/decisions#_20-seatbelt-沙箱)。
+- **用 Seatbelt。** 虚拟机隔离更强，但里面是 Linux，用不了 macOS 工具链；基础规则取自 OpenAI Codex，代理、拒绝日志和保护名参照 Anthropic 的 sandbox-runtime，见[Mac runner](/zh/integrate/deploy#独立-mac-runner)。
 - **挡住之后会被别的程序执行的文件。** 逃逸多是写钩子配置、git config 这类文件，不是攻破沙箱，所以保护名在可写目录的任意层级都不可写；`.git` 例外，否则 `git init`、`git clone` 在沙箱里必然失败。
 
 ## Box 接口
@@ -91,7 +91,7 @@ ID 接回。bridge 已经没有这个沙箱时会新建并更新 ID；删除环�
 | 设备本地附件 | 客户端先经认证的 `POST /uploads` 上传到 Ollupi 附件存储，不从执行环境按路径读取 |
 | `workspaceFile` 输入 | 会话记录的工作区与环境；GitHub 项目从该环境自己的 checkout 读取 |
 
-会话在哪个环境里由应用层定，并始终保存工作区和环境：省略工作区时使用所选环境的 scratch 工作区；GitHub repository project 可选择任意属于同一用户的环境并在其中检出；scratch、hub 和未链接仓库的旧固定目录 project 只能使用其保存的环境。省略环境时先用工作区保存的导入环境，没有时用用户的第一个环境，见[工作区](/zh/engine/workspace#一个工作区是什么)。
+会话在哪个环境里由应用层定，并始终保存工作区和环境：省略工作区时使用所选环境的 scratch 工作区；GitHub repository project 可选择任意属于同一用户的环境并在其中检出；scratch、hub 和未链接仓库的固定目录 project 只能使用其保存的环境。省略环境时先用工作区保存的导入环境，没有时用用户的第一个环境，见[工作区](/zh/engine/workspace#一个工作区是什么)。
 
 ## 独立服务怎样选择提供者
 
@@ -117,10 +117,6 @@ Cloudflare 从保存的 `cloudflare` 行加载；独立 `ollupi serve` 不再读
 源构造 `cloudflare.Provider`。同时提供 Mac 与 Cloudflare 时必须传
 `--default-sandbox mac` 或 `--default-sandbox cloudflare`；只有一个提供者
 时自动选择。容器部署见[多用户与分片部署](/zh/integrate/deploy)。
-
-::: info 演进
-以前宿主填 `host.Config.Boxes`（`func(user) (Box, error)`），每个用户一个 Box；命令和文件工具由宿主自己用 `workspace.New` 建，配 `Box`、`BoxFor` 或 `BoxIn` 决定在哪个 Box 里跑；环境在库里只是一行名字和种类（`local` 或 `machine`），哪个环境对应哪台机器由宿主自己记。同一件事要在两处配，云环境也只能登记、接不上。现在宿主只给提供者，环境的沙箱由引擎建、记、关，命令和文件工具由 `host.New` 自己装。
-:::
 
 ## 三种模式
 
@@ -221,13 +217,9 @@ Cloudflare 从保存的 `cloudflare` 行加载；独立 `ollupi serve` 不再读
 
 批准后（`never` 下不经批准）`Command.FullAccess` 为真，不用普通 Seatbelt 规则、不起代理，环境变量按[有完全访问的命令](#环境变量)给；显式 `DenyRead` 仍可让 Mac runner 使用最小 profile。结果带 `sandbox: "escalated: ran with full access, without the sandbox's limits"`。通用 `Remote` 默认拒绝 `FullAccess`；Cloudflare Box 在远端沙箱边界内实现了自己的全权行为，固定作业的 Mac driver 不能执行任意全权命令。
 
-::: info 演进
-以前 Box 不能给全权时，`run_command` 的 schema 里没有 `sandbox_permissions` 和 `justification`，怎样申请全权写在工具描述里；全权运行的命令也只拿到白名单里的环境变量。现在工具的定义对所有会话都一样，随环境变化的说明挪进系统提示词的 `# ENVIRONMENT`；全权的命令拿到后端的环境，用 `HideEnv` 去掉密钥。
-:::
-
 ## 云沙箱接入点
 
-写一个 `Provider`：`Open` 建出或找回这个环境的机器，用 `Keep` 记下机器的 ID，再把机器包成 Box 交出去；`Remove` 删掉机器。机器实现 `Machine`（`Run`、`Start`、`Stat`、`ReadDir`、`Open`、`WriteFile`、`Close`），用 `sandbox.Remote(m, roots, summary)` 包成 `Box`：`roots` 的第一个是环境文件夹，`summary` 写进系统提示词。机器的网络规则由提供者负责，`Close` 只断开连接。一台机器只放一个环境的东西，所以 `Enforced` 为真、`CanEscalate` 为假，`Check`、`CheckRead` 总是通过，`CheckWrite` 只要求命令目录内，`Move` 在机器里运行 `mv -f`。完整的例子见[扩展点](/zh/integrate/extend#云沙箱)。
+写一个 `Provider`：`Open` 建出或找回这个环境的机器，用 `Keep` 记下机器的 ID，再把机器包成 Box 交出去；`Remove` 删掉机器。机器实现 `Machine`（`Run`、`Start`、`Stat`、`ReadDir`、`Open`、`WriteFile`、`Close`），用 `sandbox.Remote(m, roots, summary)` 包成 `Box`：`roots` 的第一个是环境文件夹，`summary` 写进系统提示词。机器的网络规则由提供者负责，`Close` 只断开连接。一台机器只放一个环境的东西，所以 `Enforced` 为真、`CanEscalate` 为假，`Check`、`CheckRead` 总是通过，`CheckWrite` 只要求命令目录内，`Move` 在机器里运行 `mv -f`。完整的例子见[扩展点](/zh/integrate/extend#sandbox-provider)。
 
 ## 边界与已知问题
 
@@ -235,7 +227,7 @@ Cloudflare 从保存的 `cloudflare` 行加载；独立 `ollupi serve` 不再读
 - **提供者能力不相同。** Cloudflare provider 支持远端命令、文件、流式进程和 PTY，并以远端沙箱为隔离边界；Mac workspace provider 的能力由 runner 的 `allowTerminal`、`allowHostAccess` 决定；Mac jobs driver 只开放预配置作业和只读文件。客户端应以 `Box` 报告的能力为准。
 - **读取几乎不设限，`.git/hooks` 可写。** Seatbelt 是 `(allow file-read*)` 加禁读路径，不在名单里的文件命令都能读，而且不问用户；写进钩子的代码会在用户之后运行 git 时执行，不受沙箱限制。
 - **`never` 档下全权不问，只有 deny 规则拦得住。**
-- **MCP 服务器以全权运行。** 用户的 stdio 服务器在第一个环境里启动，Box 能给全权时就以全权运行，不用普通工作区与网络规则，只少了 `HideEnv` 去掉的变量；Mac runner 显式配置的 `DenyRead` 仍可由最小 Seatbelt profile 保留，见[权限与沙箱](/zh/engine/skills-mcp#权限与沙箱)。
+- **MCP 服务器以全权运行。** 用户的 stdio 服务器在第一个环境里启动，Box 能给全权时就以全权运行，不用普通工作区与网络规则，只少了 `HideEnv` 去掉的变量；Mac runner 显式配置的 `DenyRead` 仍可由最小 Seatbelt profile 保留，见[权限与沙箱](/zh/engine/skills-mcp#权限与工作区)。
 - **删环境不删本机的文件夹。** `Local.Remove` 什么都不做，文件夹和里面的文件留在 `Dir/<用户>/<环境 ID>`。
 - **`web_fetch` 只看主机地址。** 走会话环境的 `Transport()`，不读 `Domains`，也不受域名名单约束。
 

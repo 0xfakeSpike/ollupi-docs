@@ -4,14 +4,4 @@ An execution trace is the full record a run leaves behind: what the model said a
 
 Device-tool waits are recorded as `clientAsked` entries and surface as `waitingOnClient`. Model text is the important exception to durability while it streams: both reasoning and answer fragments use the single `item/delta` notification, distinguished by its `type` and guarded by an `offset` measured in UTF-16 code units (matching JavaScript string indexing). The complete item is committed at the end; failed, interrupted or superseded partial text is not retained.
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every detail and code reference, is [in Chinese](/zh/engine/traces).
-:::
-
-The full page covers:
-
-- Why it is designed this way
-- What is recorded
-- How to read it back
-- What it is used for
-- Limits and known issues
+[Full guide in Chinese](/zh/engine/traces)

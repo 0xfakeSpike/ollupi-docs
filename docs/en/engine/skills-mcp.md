@@ -4,9 +4,7 @@ Skills and MCP bring user-owned capabilities into the model. Skills are validate
 
 The built-in `skills` provider is always registered. It exposes `list_skills`, `activate_skill` and `read_skill_resource` for the caller's role. Activation persists the instructions as a conversation artifact and materializes supporting files under `.ollupi/skills/<name>` in the thread's sandbox environment. MCP servers remain per-user tool services stored in SQLite and run through the user's environment.
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every detail and code reference, is [in Chinese](/zh/engine/skills-mcp).
-:::
+[Full guide in Chinese](/zh/engine/skills-mcp)
 
 The full page covers:
 

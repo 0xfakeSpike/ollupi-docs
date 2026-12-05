@@ -13,24 +13,15 @@ type Client interface {
 
 ## 为什么这样设计
 
-- **原生接口，而不是只走 OpenAI 兼容层。** Anthropic 和 Gemini 的思考内容带签名，要按服务商自己的格式原样送回，兼容层表达不了，所以它们各有原生客户端 `NewAnthropic`、`NewGemini`，每次回答另存一份服务商格式的原始消息。见[设计决策 12](/zh/reference/decisions#_12-原生-anthropic-与-gemini-接口)。
-- **上限由目录中的模型声明，引擎不猜。** `ProviderModel.Limits` 保存时就校验，引擎不按模型名内置窗口表。见[设计决策 18](/zh/reference/decisions#_18-出错即暴露)。
-- **并发名额按 provider/model 算，不按步骤算。** `host` 为目录中的每个模型 dial 一个客户端；只有模型调用占名额，工具执行不占。见[设计决策 4](/zh/reference/decisions#_4-两层并发)。
+- **原生接口，而不是只走 OpenAI 兼容层。** Anthropic 和 Gemini 的思考内容带签名，要按服务商自己的格式原样送回，兼容层表达不了，所以它们各有原生客户端 `NewAnthropic`、`NewGemini`，每次回答另存一份服务商格式的原始消息。见[模型客户端](/zh/engine/models#三种客户端)。
+- **上限由目录中的模型声明，引擎不猜。** `ProviderModel.Limits` 保存时就校验，引擎不按模型名内置窗口表。见[错误处理](/zh/engine/execution#错误处理与边界)。
+- **并发名额按 provider/model 算，不按步骤算。** `host` 为目录中的每个模型 dial 一个客户端；只有模型调用占名额，工具执行不占。见[连接与并发限制](/zh/engine/models#连接与并发限制)。
 - **三个客户端统一重试 8 次。** 服务商短暂缺配额时，一轮变慢而不是失败。
 - **一次尝试 3 分钟没有任何数据就放弃。** 服务商接了连接却不回话时，调用不会一直占着名额，这次尝试按普通错误重试。
 - **连接只发自己的密钥和地址。** 三个 SDK 默认会读进程的环境变量；客户端把这些默认关掉，连接没填密钥时不会把服务自己的凭据发到别人的地址。
 - **错误只留状态码。** 服务商的错误响应正文可能复述提示词，`safeRequestError` 只保留 HTTP 状态码，不把正文带进返回的错误。
 
 代价：三个客户端在思考、缓存、回答上限、结束原因上的行为要各自对齐和测试；原始消息随每次回答存进日志，体积大；用户必须自己填每个模型的上限；重试期间调用一直占着名额和槽位。
-
-::: info 演进
-- 初版只有 Chat Completions 客户端，`287d0ed` 加了 `NewAnthropic` 和 `NewGemini`，以及每次回答的原始消息。
-- 早期内置过一张常见模型的上限表，按模型名查；`be273dd` 删掉了它。
-- 早期 4 个 worker 按整个步骤计数，4 个跑长工具的步骤就能卡住所有会话；`52faf5a` 改成只有模型调用占名额。
-- 以前 OpenAI 和 Anthropic 的 SDK 在约 1.5 秒内只重试两次，Gemini 的 SDK 不重试，服务商短暂缺配额就让工具已经跑完的轮次失败。`5b34df7` 统一成 8 次；同一负载下加重试前 326 个轮次失败，加重试后 0 个。
-- 以前模型调用只在 `ctx` 没有截止时间时才有 180 秒超时，而一轮的 `ctx` 总带着 4 小时的时限，不回话的服务商能把一个名额占 4 小时。`5058402` 换成每次尝试 3 分钟无数据即放弃。
-- 以前空密钥的 Anthropic 客户端仍会发送进程的 `ANTHROPIC_AUTH_TOKEN`，OpenAI 客户端总带 `OPENAI_ORG_ID` 和 `OPENAI_PROJECT_ID`，Gemini 客户端会读 `GEMINI_API_KEY`，没填地址时三者都读进程的 `*_BASE_URL`。`7ed7bc9` 关掉了这些默认。
-:::
 
 ## 三种客户端
 
@@ -115,10 +106,6 @@ Gemini 的 SDK 默认只发一次，不配 `RetryOptions` 就没有重试，所�
 
 重试只发生在拿到响应之前。流已经开始之后断开，`Chat` 返回错误，`run` 不重发，这一轮失败，已经写进日志的记录保留。
 
-::: info 演进
-来自 `5b34df7`：Gemini 的 `RetryOptions` 由这个提交补上，目标是服务商短暂缺配额时一轮变慢而不是失败。
-:::
-
 ## 思考内容和签名回放
 
 `ChatMessage.Native` 是服务商自己格式的助手消息。Anthropic 和 Gemini 的思考块带签名，服务商校验签名，所以这两个客户端把整条回答保存下来，下次原样发回，不从 `Content`、`ReasoningContent`、`ToolCalls` 重建。
@@ -178,10 +165,6 @@ OpenAI 兼容接口和 Gemini 用服务商的隐式前缀缓存，客户端不�
 | `CompletionTokens` | `outputTokens` | `completion_tokens` | `output_tokens` | `CandidatesTokenCount + ThoughtsTokenCount` |
 
 服务商没上报用量的回答，用量就是 0。OpenAI 请求设置了 `stream_options.include_usage`。用量记在每次回答的 `ModelResponded` 上，轮次的用量是它们的和；后台再从这些条目派生出一张用量表，见[用量](#用量)。
-
-::: info 演进
-来自 `efda360`：以前 `UsageReported` 区分"没上报"和"上报了 0"，失败的调用也带回已上报的用量；这两样都去掉了，没上报就是 0，失败的回答整个丢掉。
-:::
 
 ## 用量
 

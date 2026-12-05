@@ -4,7 +4,7 @@ React 19 写的界面，运行在沙箱里。它把引擎的状态镜像到本�
 
 ## 屏幕和路由
 
-没有 URL 路由。当前屏幕是 `navigation` 里的 `Screen`（`draft`、`thread`、`search`、`memory`、`cron`、`capabilities`、`models`、`usage`、`settings`），`App.tsx` 用 `switch` 选组件。`draft`（`DraftScreen`）是还没创建的会话，选环境、工作区和模型，发第一条消息才创建：仓库工作区可以保持项目不变并切换任一可用环境，`useCheckoutRoot` 按项目和环境解析 checkout；没选项目时使用所选环境的 scratch workspace；只有旧版固定目录工作区切到别的环境时才会离开工作区。`thread`（`ConversationScreen`）是标题栏、时间线、输入框和侧边面板；`search` 是全局搜索，`memory`、`cron` 是记忆与定时任务，`capabilities` 是技能、MCP、内置工具，`models` 与 `usage` 是独立屏幕，`settings` 是设置页。`found` 是搜索带来的定位目标，列表就绪后滚到那一条并闪一下（`.found` 动画）。
+没有 URL 路由。当前屏幕是 `navigation` 里的 `Screen`（`draft`、`thread`、`search`、`memory`、`cron`、`capabilities`、`models`、`usage`、`settings`），`App.tsx` 用 `switch` 选组件。`draft`（`DraftScreen`）是还没创建的会话，选环境、工作区和模型，发第一条消息才创建：仓库工作区可以保持项目不变并切换任一可用环境，`useCheckoutRoot` 按项目和环境解析 checkout；没选项目时使用所选环境的 scratch workspace；只有固定目录工作区切到别的环境时才会离开工作区。`thread`（`ConversationScreen`）是标题栏、时间线、输入框和侧边面板；`search` 是全局搜索，`memory`、`cron` 是记忆与定时任务，`capabilities` 是技能、MCP、内置工具，`models` 与 `usage` 是独立屏幕，`settings` 是设置页。`found` 是搜索带来的定位目标，列表就绪后滚到那一条并闪一下（`.found` 动画）。
 
 - 第一次同步完成前，或后端 `failed` 时，显示 `BackendScreen`；同步过一次之后，重连和重启期间界面保持原样，连接状态只在侧边栏底部。
 - 协议版本不一致时，窗口顶部加一条横幅。

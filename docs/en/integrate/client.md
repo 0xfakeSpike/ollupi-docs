@@ -8,19 +8,4 @@ Upload local files with an authenticated `POST /uploads` using the file body, `C
 
 The desktop app is a ready-made reference implementation: `packages/client` is the typed connection, `packages/core/src/timeline.ts` merges notifications into local state, and `apps/desktop/src/renderer/src/gateway/session.ts` manages connecting and reconnecting. "The desktop app's approach" on the full page always means these files.
 
-::: info Full page in Chinese
-This page is being translated. The complete version is [in Chinese](/zh/integrate/client).
-:::
-
-The full page covers:
-
-- A minimal client
-- Connecting: authentication and handshake, close codes, reconnecting
-- Local state: notifications before replies, aligning with `seq`, replacing rows, deltas, pagination and `seq`, subagents, session status
-- Device tools and `waitingOnClient`
-- HTTP uploads and attachment downloads
-- Approvals and questions
-- Sending, steering, queueing and interrupting
-- Version compatibility, including generating types from the contract
-- Common mistakes
-- Code locations
+[Minimal Node.js client (Chinese guide)](/zh/integrate/client#最小客户端)
