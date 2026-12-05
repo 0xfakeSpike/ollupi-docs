@@ -48,10 +48,6 @@ v0.12.1 的记忆没有任何通知，两个开关 `generationEnabled`、`useEna
 
 `ItemRow` 的其余字段见[一轮与条目](/zh/integrate/protocol/turns)。快照放多少条、怎样排序，见[快照](/zh/engine/memory#快照)。模型在一轮里还可以调 `memory_search` 工具搜更多记忆，它是普通的工具调用，界面按通用调用显示。
 
-::: info 演进
-v0.12.1 在会话第一次运行时总会生成 `memoryContext` 条目，没有记忆可载入时条目照样有，只是两个字段都不出现。`b7b6bdf` 把一轮改成从日志一步步运行，没有可载入的记忆就不写这条条目。
-:::
-
 ## 典型流程
 
 查看提炼状态（这个用户尚未选择 `learnModel`）：
@@ -237,10 +233,6 @@ v0.12.1 在会话第一次运行时总会生成 `memoryContext` 条目，没有�
 ### 参数类型
 
 `MemoryListParams`、`MemoryUpdateParams`、`MemoryMoveParams`、`MemoryForgetParams` 的字段就是上面各方法的参数表；`MemoryListResult` 是 `data` 加 `seq`，`MemoryResult` 包一层 `memory`，`MemoryChangedNotification` 再加 `seq`。
-
-::: info 演进
-v0.12.1 的 `MemorySource` 是 `{table, id, occurredAt}`，`MemoryStatus` 有 `generationEnabled`、`useEnabled`、`pending` 和上次提炼的用量 `lastReport`，`MemorySkip` 还有 `entries`。`50c35eb` 改成按轮次提炼，证据记成会话和条目；`499f96f` 换成现在的 `MemoryStatus`。
-:::
 
 ## 错误与边界
 

@@ -1,6 +1,6 @@
 # Extension points
 
-Ollupi has two assembly levels. Use `server.Config` when the standard gateway, profile tokens and store are what you want. Use `host.Config` when your Go process owns the lower-level model, tool, sandbox or gateway wiring. The contracts on this page were checked against engine `v0.35.14`.
+Ollupi has two assembly levels. Use `server.Config` when the standard gateway, profile tokens and store are what you want. Use `host.Config` when your Go process owns the lower-level model, tool, sandbox or gateway wiring.
 
 | Extension | Current contract | Default/current built-in |
 |---|---|---|

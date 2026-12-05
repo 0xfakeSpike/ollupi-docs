@@ -2,9 +2,7 @@
 
 How to set the engine's concurrency: slots, the per-user limit, the model connections' concurrent calls and the run time limit, and what raising or lowering each one costs. Measured numbers are on [benchmarks](/benchmarks/) and the scheduling on [execution model](/engine/execution).
 
-::: info Full page in Chinese
-This page is being translated. The complete version is [in Chinese](/zh/integrate/capacity).
-:::
+[Full guide in Chinese](/zh/integrate/capacity)
 
 The full page covers:
 

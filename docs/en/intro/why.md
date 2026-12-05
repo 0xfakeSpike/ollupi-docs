@@ -86,40 +86,7 @@ Ollupi keeps sessions in one process and one database, and its advantage is effi
 
 One thing not yet solved: the limits cap concurrent sessions, model requests and background tool calls, but not the memory and CPU the commands themselves use. This item is on the [roadmap](/roadmap).
 
-## Evidence
-
-| Claim | Data |
-|---|---|
-| The agent loop uses almost no CPU | 512 sessions running at once, with turns of about 17 seconds, take 0.64 of a core for the whole process |
-| Waiting sessions take almost no memory | 50,000 waiting sessions take 34 MB of resident memory in all; in the side-by-side comparison, a waiting session takes 14 KB on Ollupi and 64–147 KB on the other three harnesses |
-| A shared runtime uses less memory than one process per session | About 112 KB per active session; with one process per session, 17.7 MB for Ollupi and 129 MB for DeepSeek Harness |
-| With shared limits, bursts do not cause failures | 3000 turns submitted at once with a quota of 256: all complete on Ollupi, with no 429s; the other three complete 483–1764 |
-| After the process is killed, it continues from where it stopped without redoing | 30 kills while 500 sessions run: all 600 turns completed, and of 110 calls cut off, 0 redone |
-| Latency at full load (historical v0.18.0 store) | At 1536 sessions at once, a turn is about 5% slower than alone (17 s); at 4096, its median is 48.2 s, nearly all of the extra time spent waiting for that version's one SQLite connection |
-| Resources held by an agent suspended in a virtual machine | To be added |
-| How long a standby takes to take over | 1.3 s at the median with a 1.5 s lease; across 8 kills, all 480 turns complete |
-| How a heavy user affects others on the same shard | With one user filling every slot, the others wait 206 s; with a per-user limit of 64 slots, they wait 8 ms and their turns take 17.1 s, as alone |
-| Fairness between users | To be added |
-| Whether adding shards scales linearly | On one machine, 4096 sessions over 1, 2 and 4 shards run 84.9, 116.3 and 144.4 turns a second, and at 4 shards the machine runs out first; with a machine for each shard, to be added |
-
-The table records the 19 November v0.18.0 baseline on an 8 GiB M1, one run each with simulated models and tools. The 27 native workloads were measured again on a 16 GiB M1 with v0.35.19. [Latest measurements and historical comparison](/benchmarks/).
-
-## Three runtime components
-
-- **[ollupi](https://github.com/0xfakeSpike/ollupi)** is the Go engine and server. It owns scheduling, persistence, the protocol and provider orchestration, and can run directly or in the published Linux container. Start with [embed the engine](/integrate/embed).
-- **[ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop)** is the Electron client and orchestrator. It connects to a local or remote Ollupi server, and offers browser capabilities as device tools. Start with the [desktop quickstart](/app/install).
-- **[ollupi-sandbox-macos](https://github.com/0xfakeSpike/ollupi-sandbox-macos)** is the independent macOS Seatbelt runner. Desktop can bundle it, while another engine can reach it as an authenticated TLS service.
-
-```mermaid
-flowchart LR
-  D["Desktop or another client"] -->|"JSON-RPC / WebSocket"| E["Ollupi engine/server"]
-  D -->|"device tools"| E
-  E -->|"Mac provider"| M["macOS runner"]
-  E -->|"Cloudflare provider"| C["Cloudflare sandbox"]
-  E -->|"custom provider"| X["other Box"]
-```
-
-What comes next is on the [roadmap](/roadmap).
+The [benchmarks](/benchmarks/) report turn latency under load, memory use for parked sessions and recovery after process restarts, with the engine version, machine and simulated workload for each run.
 
 ## References
 

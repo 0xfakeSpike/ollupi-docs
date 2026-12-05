@@ -37,24 +37,6 @@ On 5 December 2026, 27 native Ollupi workloads ran serially on an 8-core Apple M
 
 **Conditions**: Ollupi v0.18.0, 2026-11-19, Apple M1 (8 cores, 8 GB), one SQLite database, one run per experiment. The engine is real (host, database, scheduler, gateway); only the model and the tools are simulated. The simulated model is reached through the real OpenAI client and answers 429 when more requests are in flight than its quota allows. Unless an experiment says otherwise, a model call takes 5 s ± 2 s, a tool call 1 s, and a turn makes 3 model calls and 2 tool calls: 17 s alone. Every number has its raw output in the engine repository's `bench/results/` and `bench/compare/results/`; the method and the commands are in `bench/README.md`.
 
-What the next round measures is on [What we measure next](/benchmarks/plan).
-
-### Answers
-
-| Question | Answer |
-|---|---|
-| How does it compare with pi and DeepSeek Harness? | Least memory; the only one to finish all 3000 turns of a burst, and the only one to bring background results back after `kill -9`; slower than pi past 1024 sessions |
-| How many sessions run at once before turns slow down? | At 1536, a turn takes 5% longer than alone; at 4096, 2.8 times as long, waiting for SQLite |
-| What does a parked session cost? | 50,000 parked sessions hold 34 MB of resident memory, about 7 KB of disk each |
-| 3000 turns submitted at once, quota 256? | All complete, no 429, in 1.04 times what the quota allows |
-| Does a long command hold up other sessions? | Not in the background: new sessions wait 10 ms, against 144 s with the command in its turn |
-| What survives `kill -9`? | Every turn; no tool call runs twice; a standby takes over in 1.3 s |
-| Do more shards add capacity? | Yes, as far as one machine goes: the same 4096 sessions run 1.7 times as many turns a second on 4 shards as on 1; the router costs nothing measurable |
-| Does one heavy user hold up the others? | Not with a per-user slot limit: the others wait 8 ms, against 206 s without |
-| Do failing or slow model calls fail turns? | No: with 5% of requests failing, or a long tail, no turn fails |
-| Does it slow down over a long run? | No: over 8 minutes and about 33,000 turns, turn time and memory hold |
-| What does a long history cost? | From 8 to 55 turns of history, a turn goes from 3.6 s to 15.7 s, waiting for SQLite |
-
 ### Comparison
 
 ![Four harnesses under the same load](/images/bench-compare.svg)

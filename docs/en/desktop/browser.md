@@ -6,9 +6,7 @@ The browser belongs to the desktop app, not the Ollupi or Sandbox process. The r
 
 Ollupi stores each browser call as a durable device wait. Desktop receives it from `item/changed` or `clientTool/list`, sends `clientTool/describe` so permissions can be judged by host, calls the main process over IPC, and sends `clientTool/result`. Calls survive a reconnect and expire on the server; a call interrupted by app termination is not blindly repeated.
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every detail and code reference, is [in Chinese](/zh/desktop/browser).
-:::
+[Full guide in Chinese](/zh/desktop/browser)
 
 The full page covers:
 

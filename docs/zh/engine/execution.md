@@ -5,11 +5,11 @@
 ## 为什么这样设计
 
 - **槽位只给正在干活的会话。** 等待时让出槽位，只剩日志，不占 goroutine 也不占模型并发。见[性能基准](/zh/benchmarks/#内存)。
-- **队列就是数据库。** 排队的是 `threads.runnable_since`，调度器内存里只有槽位表。见[设计决策 3](/zh/reference/decisions#_3-无内存调度状态)。
+- **队列就是数据库。** 排队的是 `threads.runnable_since`，调度器内存里只有槽位表。见[调度器和槽位](/zh/engine/execution#调度器和槽位)。
 - **下一步从日志读出来。** 重启接手和平常运行走同一段 `agent.Next`。
-- **两层并发分开算。** 槽位限会话，模型名额限在途请求。见[设计决策 4](/zh/reference/decisions#_4-两层并发)。
+- **两层并发分开算。** 槽位限会话，模型名额限在途请求。见[连接与并发限制](/zh/engine/models#连接与并发限制)。
 - **长调用可以离开本轮。** `background: true` 的调用写成 `tasks` 记录交给第二个调度器，结果以报告回到会话。
-- **子 agent 与定时任务不走特殊路径。** 同池排队。见[设计决策 5](/zh/reference/decisions#_5-子-agent-即普通会话)。
+- **子 agent 与定时任务不走特殊路径。** 同池排队。见[子 agent](/zh/engine/execution#子-agent)。
 
 ## 调度器和槽位
 

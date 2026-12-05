@@ -4,19 +4,4 @@ Context management decides what each model call sends: the request stays within 
 
 The code is in the `prompt` package (`Window`, `Build`, `Compaction`, `System`); when to compact, and how the result is written to the log, is in `run/model.go`.
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every detail and code reference, is [in Chinese](/zh/engine/context).
-:::
-
-The full page covers:
-
-- Why it is designed this way
-- The window budget
-- Assembling messages
-- Clipping tool output
-- Automatic compaction
-- The system prompt
-- Deferred tools
-- Compact mode
-- Prefix cache stability
-- Limits and known issues
+[Full guide in Chinese](/zh/engine/context)

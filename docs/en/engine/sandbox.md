@@ -40,7 +40,7 @@ leaves its directory on disk for recovery or manual cleanup.
 Every thread records both a workspace and an environment. Omitting a project
 selects the chosen environment's scratch workspace. A repository project can
 use any environment owned by the same user and gets a checkout there; scratch,
-hub and legacy fixed-folder projects can use only their saved environment.
+hub and fixed-folder projects can use only their saved environment.
 The first environment cannot be deleted. Another environment remains in use
 while any thread selects it or any non-scratch workspace is still bound to it.
 

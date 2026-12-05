@@ -16,7 +16,7 @@
 
 部署上的硬约束：
 
-- **备用进程要能打开同一个分片库，所有分片进程和路由层要能打开同一个目录库。** `catalog.SQL` 是一个 SQLite 文件；要让目录库不依赖某一台机器，在协调服务或单独部署的数据库上实现 `catalog.Catalog`，见[扩展点](/zh/integrate/extend#目录库)。
+- **备用进程要能打开同一个分片库，所有分片进程和路由层要能打开同一个目录库。** `catalog.SQL` 是一个 SQLite 文件；要让目录库不依赖某一台机器，在协调服务或单独部署的数据库上实现 `catalog.Catalog`，见[目录库](#目录库)。
 - **只有持有者监听端口。** 备用进程在 `Member.Run` 里等租约，不监听，所以负载均衡器的健康检查（`GET /healthz`）只会在持有者那里得到 200。
 - **登录在 Ollupi 之外完成。** 路由层和分片网关用同一个 `authenticate` 认出用户。
 
@@ -311,10 +311,6 @@ D=/srv/ollupi
 
 示例使用 Cloudflare 提供者。持有者和备用进程使用同一份分片数据和 bridge 配置，接管后按库里的环境状态找回沙箱。
 
-::: info 演进
-v0.12.1 时，租约是 `agent.Config.Lease`，存在分片自己的库里（`shard_lease`），拿到租约的进程再调 `Catalog.Publish` 发布地址，分片网关用 `gateway.OnShard` 核对用户，错分片回 401。`93bec1a`（v0.13.0）把路由移进 `router` 包、按负载放置新用户，错分片改成 503；`68a4035`（v0.16.0）把租约移进目录库、和地址放在同一行，加上 epoch 围栏，`Publish` 随之消失，引擎不再知道分片，分片进程由 `shard.Member` 运行；`8874aa2` 把目录库换成 `catalog.Catalog` 接口，租约只按目录库的时钟判断。
-:::
-
 ## 目录库
 
 `catalog.OpenSQL(path)` 打开或新建目录库，按 `catalog/migrations` 建表和迁移。几个进程可以同时第一次打开同一个新文件（`catalog/catalog_test.go` 的 `TestProcessesShareACatalog`），不用先单独起一个进程建库。
@@ -331,10 +327,6 @@ v0.12.1 时，租约是 `agent.Config.Lease`，存在分片自己的库里（`sh
 新用户放在随机抽出的两个 `accepting` 分片里负载较小的那个，负载相同时取用户少的；只有一个分片接新用户时就是它。负载是各持有者在续约时报的 `Member.Load()`，用什么量由部署决定。
 
 让一个分片不再接新用户：把它的 `Member.Accepting` 设成 false，重启持有者，`Acquire` 会写下新值；已经放在上面的用户照常服务。引擎不搬迁用户，也不会把用户从满了的分片移走。分片容量见[容量规划与限流](/zh/integrate/capacity)。
-
-::: info 演进
-v0.12.1 时几个进程同时第一次打开同一个新目录库，有的会失败（``table `shards` already exists`` 或 `database is locked`），所以要先单独起一个进程把库建好。`a443460`（v0.14.0）让几个进程可以同时打开、同时写同一个目录库。
-:::
 
 ## 租约时长
 
@@ -377,7 +369,7 @@ Compose/Kubernetes 拓扑，自动把一个网关、一个路由、多个分片�
 负载下接管和多分片容量。`bench` 的 `conns`（连接与重连风暴，含经
 路由器）和 `users`（一个分片上的多用户）测的也都是单分片；真正部署的
 provider 配置、共享存储、CA 信任和容量仍要在目标拓扑中验证，见
-[性能基准](/zh/benchmarks/)和[接下来要测的](/zh/benchmarks/plan)。
+[性能基准](/zh/benchmarks/)。
 
 ## 代码位置
 

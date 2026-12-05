@@ -42,14 +42,14 @@
 | 参数 | 类型 | 说明 |
 |---|---|---|
 | `workspaceId?` | string | 所属工作区。省略时使用所选环境的 scratch 工作区；环境也省略时使用用户第一个环境的 scratch 工作区 |
-| `environmentId?` | string | 执行环境，必须属于这个用户。GitHub repository project 可选择任意本人的环境；scratch、hub 和未链接仓库的旧固定目录 project 只能使用其保存的环境。省略时先用工作区保存的导入环境，没有时用用户的第一个环境 |
+| `environmentId?` | string | 执行环境，必须属于这个用户。GitHub repository project 可选择任意本人的环境；scratch、hub 和未链接仓库的固定目录 project 只能使用其保存的环境。省略时先用工作区保存的导入环境，没有时用用户的第一个环境 |
 | `title?` | string | 去掉首尾空白后最多 120 字符（`account.maxNameRunes`），可以为空 |
 
 新会话这一层的权限设置是空的，按部署、用户、工作区三层运行，之后用 `thread/updatePermissions` 改，见[权限](/zh/integrate/protocol/permissions)。结果 `{thread: ThreadRow}`，回复之前已发出 `thread/changed`。
 
 | 错误 | 什么时候 |
 |---|---|
-| `-32602` | 标题超过 120 字符；参数里有多余字段；给 scratch、hub 或旧固定目录 project 指定了不同环境（`invalid environment: workspace <名称> is a folder of another environment`） |
+| `-32602` | 标题超过 120 字符；参数里有多余字段；给 scratch、hub 或固定目录 project 指定了不同环境（`invalid environment: workspace <名称> is a folder of another environment`） |
 | `-32004` | 工作区或执行环境不存在，或属于别的用户 |
 | `-32014` | 工作区已归档 |
 
@@ -151,10 +151,6 @@
 会话行所在的一次提交只要改动了这个会话就发一条：日志追加（发消息、模型回答、工具调用的每一步、一轮结束），会话行被修改（改名、改权限、标记已读、归档），子 agent 的等待让它的状态变了，或者新建。`thread` 是提交之后的整行，删除时为 `null`；同一次提交还改动了轮次或条目时，`turn/changed`、`item/changed` 紧跟其后，带同一个 `seq`。
 
 这条通知很频繁：一轮对话每一步都有一条，`updatedAt` 每次变，`status` 多数不变，客户端要容忍"值和上一次相同"的通知。子 agent 会话照样发，`thread.parentThreadId` 指向父会话。
-
-::: info 演进
-这条通知原来分新建、变化、状态三种；合并成一种并带上 `seq` 后，客户端只按 `seq` 一处分拣。
-:::
 
 ## 类型
 

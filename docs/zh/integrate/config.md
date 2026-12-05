@@ -1,6 +1,6 @@
 # Config 参考
 
-这一页以 `v0.35.14` 为准，列出嵌入方直接填写的 `host.Config`、`gateway.Options` 与部署模型目录。最小程序见[把引擎嵌进服务](/zh/integrate/embed)。
+本页列出嵌入方直接填写的 `host.Config`、`gateway.Options` 与部署模型目录。最小程序见[把引擎嵌进服务](/zh/integrate/embed)。
 
 ## host.Config
 

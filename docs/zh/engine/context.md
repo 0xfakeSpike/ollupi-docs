@@ -7,10 +7,10 @@
 ## 为什么这样设计
 
 - **条目存全文，裁剪只作用于视图。** 省略的部分能用 `read_tool_output` 读回。
-- **前缀稳定优先。** 系统提示词按稳定程度排列、不含当前时间；记忆快照只在压缩后重新召回；放不下时只缩最近一次回答的工具结果（[设计决策 14](/zh/reference/decisions#_14-记忆快照与稳定前缀)）。
-- **窗口小的模型换角色运行。** 输入预算不足 16384 token 时用 `compact-main-agent`（[设计决策 13](/zh/reference/decisions#_13-精简模式)）。
+- **前缀稳定优先。** 系统提示词按稳定程度排列、不含当前时间；记忆快照只在压缩后重新召回；放不下时只缩最近一次回答的工具结果（[记忆快照](/zh/engine/memory#快照)）。
+- **窗口小的模型换角色运行。** 输入预算不足 16384 token 时用 `compact-main-agent`（[精简模式](#精简模式)）。
 - **结束的轮次只留工具结果的头尾。** 一轮里读过的网页、文档、搜索结果，到下一轮基本只剩结论有用，结论已经在回答里。已结束轮次的每个工具结果最多 512 token，要细节就用 `read_tool_output` 读回；当前这一轮照旧。只有这样能省下窗口的 10% 以上才缩：缩短会让下一轮第一次请求从被缩的地方起不命中缓存，输出都很短的会话缩了反而亏。
-- **压缩是最后一步且要有收益。** 先缩工具结果，不够再压缩；要求超过 80% 且至少省下 10%，否则这一轮报错（[设计决策 18](/zh/reference/decisions#_18-出错即暴露)）。
+- **压缩是最后一步且要有收益。** 先缩工具结果，不够再压缩；要求超过 80% 且至少省下 10%，否则这一轮报错（[错误处理](/zh/engine/execution#错误处理与边界)）。
 - **每一轮自己判断放不放得下。** 启动时不预检，`Build` 在什么都压不了时报错。
 
 代价：每次调用都重新组装和估算；压缩换掉前缀，之后第一次请求缓存不命中；新一轮的第一次请求里，刚结束那一轮的工具结果变短，从那里起缓存不命中；之后的轮次要用旧输出的细节得多调一次 `read_tool_output`；中途提炼的记忆要等下一次压缩才进提示词；token 靠服务商上报的用量校准；固定部分过大的部署每一轮都失败。
@@ -58,7 +58,7 @@ answer  = min(Output, max(reserve, Context - 估算输入))
 
 单个结果的预算是 `observationBudget(calls, limit)`：同一回答的调用共享输入预算的 25%，每个不超过八分之一、不低于 512（`minPooledTokens`）、不超过 `limit`（默认 6000，`maxObservationTokens`）。`fitted` 在提示词超过 `input` 时重新组装，`limit` 依次 6000、3000、1500、750、375、256（`minOutputTokens`），只作用于最近一次回答的工具结果；当前轮次里更早的回答始终 6000，已结束轮次的回答不超过 512（`endedObservationTokens`），也不超过 `limit`；`clipsEnded` 先按缩与不缩各组装一遍，省下的不到 `input` 的 10%（`compactMinPercent`）就不缩。省下的只随轮次结束变多，开始缩之后就一直缩。当前轮次是传进来的最后一个条目所在的轮次。子 agent 的报告按一个调用、6000 渲染，不看轮次；压缩请求里所有结果都按 `limit`，不看轮次。`clip` 二分找到放得下的长度，保留开头和结尾，中间换成带 `output_id`、`offset` 的提示，切点由 `redact.Cuts` 调整，不落在 `redact.Spans` 找出的敏感值中间；空结果显示 `(no output)`，没结束的显示 `error: the call did not finish`，失败调用的错误文本裁剪后不能读回。
 
-技能内容随 `activate_skill` 的结果进上下文（`ToolResult.Artifacts`），渲染和预算的规则见[技能与 MCP](/zh/engine/skills-mcp#技能如何进入上下文)。
+技能内容随 `activate_skill` 的结果进上下文（`ToolResult.Artifacts`），渲染和预算的规则见[技能与 MCP](/zh/engine/skills-mcp#技能怎样进入一轮)。
 
 ## 自动压缩
 
@@ -114,7 +114,7 @@ r.NeedsCompaction = natural > r.Stats.CompactAtTokens &&
 
 ## 精简模式
 
-一轮排队时 `app` 按这一轮的输入预算选主 agent 的角色（`agent.MainRole`）：`input` 小于 16384（`compactBelowTokens`）用 `compact-main-agent`，否则 `full-main-agent`，角色记在这一轮上、之后不变。完整的规则和工具列表约 8k token，这样的模型放不下，见[设计决策 13](/zh/reference/decisions#_13-精简模式)。hub 工作区里的会话不走这一条：`app.queue` 直接给 `hub-main-agent`，窗口预算和压缩阈值与其他主 agent 相同，见[工作区](/zh/engine/workspace)。
+一轮排队时 `app` 按这一轮的输入预算选主 agent 的角色（`agent.MainRole`）：`input` 小于 16384（`compactBelowTokens`）用 `compact-main-agent`，否则 `full-main-agent`，角色记在这一轮上、之后不变。完整的规则和工具列表约 8k token，这样的模型放不下，见[精简模式](#精简模式)。hub 工作区里的会话不走这一条：`app.queue` 直接给 `hub-main-agent`，窗口预算和压缩阈值与其他主 agent 相同，见[工作区](/zh/engine/workspace)。
 
 精简角色只留最核心的规则（`compactMainRules`），核心工具（`Role.Core`）是 `read_file`、`run_command` 加 `load_tools`；外部工具放不下时先延迟，内置工具还放不下就只发核心工具；`request_user_input` 不在核心工具里，规则改成需要时在回复里问，因为它可能被延迟到 `load_tools` 之后才可见。
 

@@ -1,9 +1,5 @@
 # 术语表
 
-这是全站术语的权威页。每条给一句话定义和代码里的对应物；机制不在这里展开，点链接看详解。各页首次出现的术语都链到这里。
-
-标识符与组件边界于 2026-12-04 按引擎 `v0.35.14`、Desktop `v0.8.17` 和当前 macOS runner 核对。标明“历史”的词只解释旧架构，不代表当前实现。
-
 ## 执行与调度
 
 - **会话**（thread）—— 一段对话，也是调度和持久化的归属单位：日志按会话追加，调度器按会话取活。代码：`threads` 表、`store.Thread`、`account.Thread`。见 [核心概念](/zh/intro/concepts)
@@ -77,7 +73,7 @@
 ## 存储与部署
 
 - **执行环境**（environment）—— 会话运行命令和文件工具的地方：某个沙箱提供者的一个沙箱，第一次用到时才建。每个用户有一个删不掉的第一个环境和每环境一个 scratch 工作区；会话开始时定下环境，之后不变。代码：`environments` 表、`account.Environment`、`environment.Boxes`。见 [网关协议](/zh/integrate/protocol/workspaces#执行环境的方法)
-- **工作区**（workspace）—— 文件、说明、提供方、权限和记忆的范围。scratch、hub 和旧固定目录工作区绑定一个环境；GitHub repository project 可在用户任意环境里有一份受管检出。代码：`workspaces`、`workspace_repositories` 表与 `account.Workspace`。见 [核心概念](/zh/intro/concepts)
+- **工作区**（workspace）—— 文件、说明、提供方、权限和记忆的范围。scratch、hub 和固定目录工作区绑定一个环境；GitHub repository project 可在用户任意环境里有一份受管检出。代码：`workspaces`、`workspace_repositories` 表与 `account.Workspace`。见 [核心概念](/zh/intro/concepts)
 - **记忆**（memory）—— 后台从已结束轮次提炼、跨会话使用的笔记。代码：`memories` 表、`memory.Memory`、`extract.Extractor`。见 [记忆](/zh/engine/memory)
 - **记忆范围**（scope）—— 一条记忆对哪些会话可见：`global` 或 `workspace`。每个环境的 scratch workspace 也是普通的 workspace 范围；旧 `general` 数据已由迁移 0024 归入第一个环境的 scratch workspace。代码：`memory.Scope`。见 [记忆](/zh/engine/memory)
 - **记忆状态**（memory status）—— 一条记忆现在是否在用：`active`、`retired`、`forgotten`。代码：`memory.Status`。见 [记忆](/zh/engine/memory)
@@ -116,4 +112,4 @@
 
 - [核心概念](/zh/intro/concepts)：四层数据结构、日志和状态表。
 - [执行模型](/zh/engine/execution)：槽位、轮次怎样一步步运行、恢复。
-- [功能清单](/zh/reference/features)：某项能力有没有。
+- [功能索引](/zh/reference/features)

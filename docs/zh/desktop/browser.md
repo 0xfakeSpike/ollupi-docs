@@ -112,10 +112,6 @@ Ollupi 把工具调用作为 device wait 记在会话日志里，不对 Desktop 
 
 `call` 开始时发 `used` 事件，渲染进程收到后打开这个会话的浏览器面板（`showBrowser`），让用户看到 agent 在做什么。
 
-::: info 演进
-以前的动作是自己写的页面脚本，跑在 1001 号隔离世界里：点击用 `sendInputEvent`，标签页不在屏幕上时退回 DOM 的 `el.click()`，只响应 `pointerdown` 的控件点不动；快照跳过 iframe；滚动只滚整个窗口。`desktop@4f4ebe6` 换成 Playwright，`desktop@6a43a81` 加上粘贴。
-:::
-
 ## Snapshot 格式
 
 每个动作都以页面文本作答，`snapshot` 不做动作直接读。读之前先等页面的 `load`，最多 15 秒（`LOAD_TIMEOUT`），超时按已经加载出来的内容读；刚被链接打开、还没有地址的新标签页，先等它停止加载。

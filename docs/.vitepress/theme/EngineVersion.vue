@@ -26,7 +26,6 @@ const shown = computed(() =>
 )
 const behind = computed(() => !!drift?.latest && drift.latest !== engine.version)
 const protocolPage = computed(() => file.value === 'integrate/protocol.md')
-const benchmarks = computed(() => file.value.startsWith('benchmarks/'))
 const tree = `${repository}/tree/${engine.version}`
 const compare = computed(() => `${repository}/compare/${engine.version}...${drift?.latest}`)
 </script>
@@ -35,13 +34,11 @@ const compare = computed(() => `${repository}/compare/${engine.version}...${drif
   <div v-if="shown" class="engine-version" :class="{ behind: behind || (protocolPage && drift?.protocolChanged) }">
     <template v-if="zh">
       <span>本页按引擎 <a :href="tree">{{ engine.version }}</a> 核对。</span>
-      <span v-if="benchmarks">页内的数字测于更早的版本，见第一节。</span>
       <span v-if="behind">引擎已发布到 {{ drift!.latest }}，之后的 <a :href="compare">{{ drift!.commits.length }} 个提交</a>可能还没写进来。</span>
       <span v-if="protocolPage && drift?.protocolChanged">引擎的协议契约（protocol.schema.json）已经变了，本页可能和它不一致。</span>
     </template>
     <template v-else>
       <span>Checked against engine <a :href="tree">{{ engine.version }}</a>.</span>
-      <span v-if="benchmarks">The numbers on this page were measured on an earlier version; see the first section.</span>
       <span v-if="behind">The engine has since released {{ drift!.latest }}; the <a :href="compare">{{ drift!.commits.length }} commits</a> after it may not be covered yet.</span>
       <span v-if="protocolPage && drift?.protocolChanged">The engine's protocol contract (protocol.schema.json) has changed; this page may not match it.</span>
     </template>

@@ -1,6 +1,6 @@
 # Glossary
 
-This is the authoritative page for the site's terms. Identifiers and component boundaries were checked against engine `v0.35.14`, Desktop `v0.8.17`, and the current macOS runner on 2026-12-04. The [Chinese glossary](/zh/reference/glossary) carries additional code identifiers.
+The [Chinese glossary](/zh/reference/glossary) includes additional code identifiers.
 
 ## Execution and content
 
@@ -19,7 +19,7 @@ This is the authoritative page for the site's terms. Identifiers and component b
 ## Execution places and safety
 
 - **Environment** — One sandbox created by one provider for a user. It owns a scratch workspace; a thread keeps the environment chosen at creation.
-- **Workspace** — The scope for files, instructions, providers, permissions and memory. Scratch, hub and legacy fixed-folder workspaces belong to one environment; a repository project can have a managed checkout in any environment owned by the user.
+- **Workspace** — The scope for files, instructions, providers, permissions and memory. Scratch, hub and fixed-folder workspaces belong to one environment; a repository project can have a managed checkout in any environment owned by the user.
 - **Sandbox provider** — A deployment's implementation that creates, reopens and removes an environment's sandbox. Built-ins include Mac runner providers and Cloudflare.
 - **Box** — The command, file, network and terminal surface presented by one environment to engine tools.
 - **Mac runner** — The independent `ollupi-sandbox-macos` service. Its fixed-jobs contract and managed-workspace contract are separate provider modes.
@@ -51,4 +51,4 @@ This is the authoritative page for the site's terms. Identifiers and component b
 - [Core concepts](/intro/concepts)
 - [Execution model](/engine/execution)
 - [Sandbox providers](/engine/sandbox)
-- [Feature list](/reference/features)
+- [Feature index](/reference/features)

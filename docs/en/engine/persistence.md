@@ -4,25 +4,4 @@ Each session is stored as an append-only log: records are never changed once wri
 
 Writes pass through one serialized writer connection. Snapshot reads use a separate read-only pool of four connections, so ordinary reads do not queue behind the in-process writer. After a commit, a bounded feed queue sends events through one dispatcher in commit order. Subscriber callbacks run serially on that dispatcher and must still return quickly. Every executable step is recorded before it runs; after a restart, the scheduler reads durable state and marks a call that had already started as stranded instead of silently replaying it. For scheduling, see [Execution model](/engine/execution).
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every detail and code reference, is [in Chinese](/zh/engine/persistence).
-:::
-
-The full page covers:
-
-- Why it is designed this way
-- The conversation log
-- Items
-- One write path
-- Background calls
-- The feed and `seq`
-- Write before run
-- Crash recovery
-- SQLite configuration
-- The attached deployment database and catalog revision
-- Serialized writes, read-only snapshots and feed dispatch
-- Tables and relations
-- Usage and to-dos
-- Migrations
-- Attachment storage
-- Limits and known issues
+[Full guide in Chinese](/zh/engine/persistence)

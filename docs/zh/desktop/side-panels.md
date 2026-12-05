@@ -26,10 +26,6 @@ interface PanelState {
 - 草稿发出第一条消息时，`conversation.ts` 调 `handOverPanel(DRAFT_BROWSER, thread.id)` 把草稿的面板交给新会话；浏览器标签页同时由 `desktop.browser.handOver` 交过去。
 - 会话归档或删除时，`threads.ts` 的 `changed` 调 `forgetPanel(threadId)`，同时 `desktop.browser.forget`：归档的会话回来时面板收着，它的标签页也不再占着窗口。
 
-::: info 演进
-以前 `panel` 是 store 上的一个全局值，切换会话时面板保持打开，像一块窗格；浏览器面板先改成跟着自己的会话（`desktop@9f5f61c`），其余面板在 `desktop@623026f` 也按会话分开记。
-:::
-
 `SidePanel` 是所有面板共用的框架，下表列出各面板的组件、默认宽度和出现的条件。
 
 | 面板 | 组件 | 默认宽度 | 需要 |
@@ -100,10 +96,6 @@ PDF 字节转成 blob URL 放进 `iframe`，使用 Chromium 阅读器；图片�
 每行两行：第一行复选框和标题（最多两行），第二行是项目区域色的标签、备注、结果、那个会话的状态胶囊和打开会话的按钮；指针停上去或聚焦时，右侧浮出完成、放弃、指派三个动作（指派是一个 `Picker`，选"不分派"就回到未分派）。
 
 勾选完成或放弃调 `todo/update` 改 `status`，再点一次恢复；指派只改 `threadId`，不改状态。结束的待办落在下面的**归档**里，按月分胶囊（`endedAt`，没有时用 `updatedAt` 的前 7 位），月份新的在前，点开才列。协议见 [待办](/zh/integrate/protocol/todos)。
-
-::: info 演进
-待办在 `desktop@8e32b1e` 之前不分组：被指派的和没人认领的混在一起按 id 排，现在是进行中在前、两组带计数。
-:::
 
 ## 上下文
 

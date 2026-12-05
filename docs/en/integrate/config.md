@@ -6,9 +6,7 @@ Execution environments come only from `Sandboxes map[string]sandbox.Provider` pl
 
 For the standalone `ollupi serve` launcher, `data/deployment.sqlite` also contains saved Cloudflare/Mac entries in `sandbox_endpoints`; the launcher reads them at startup to build the provider map. That table is launcher deployment configuration, not a replacement for `host.Config.Sandboxes` in an embedded host.
 
-::: info Full page in Chinese
-This page is being translated. The complete version is [in Chinese](/zh/integrate/config).
-:::
+[Full guide in Chinese](/zh/integrate/config)
 
 The full page covers:
 

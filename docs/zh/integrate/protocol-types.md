@@ -85,10 +85,10 @@
 | `EnvironmentAddParams`、`EnvironmentRenameParams`、`EnvironmentDeleteParams`、`EnvironmentResult`、`EnvironmentListResult`、`EnvironmentChangedNotification` | [执行环境的方法](/zh/integrate/protocol/workspaces#执行环境的方法) |
 | `EnvironmentRow` | [EnvironmentRow](/zh/integrate/protocol/workspaces#environmentrow) |
 | `SandboxProviderRow` | [SandboxProviderRow](/zh/integrate/protocol/workspaces#sandboxproviderrow) |
-| `WorkspacePathParams`、`WorkspacePathsParams`、`WorkspaceIDParams`、`WorkspaceFilesResult`、`WorkspaceStatResult`、`FileEntryRow`、`FilePreviewRow`、`FileKind`、`PreviewKind` | [工作区文件](/zh/integrate/protocol/workspaces#工作区文件-git-与终端) |
-| `WorkspaceDiffParams`、`WorkspaceDiscardParams`、`WorkspaceCommitParams`、`ChangesResult`、`FileChangeRow`、`FileDiffResult`、`ChangeKind`、`Staged`、`HeadRow`、`CommitResult` | [Git 改动](/zh/integrate/protocol/workspaces#工作区文件-git-与终端) |
-| `EnvironmentFoldersParams`、`EnvironmentFoldersResult`、`EnvironmentMakeFolderParams`、`EnvironmentMakeFolderResult` | [选择环境文件夹](/zh/integrate/protocol/workspaces#工作区文件-git-与终端) |
-| `TerminalOpenParams`、`TerminalOpenResult`、`TerminalResizeParams`、`TerminalParams` | [终端](/zh/integrate/protocol/workspaces#工作区文件-git-与终端) |
+| `WorkspacePathParams`、`WorkspacePathsParams`、`WorkspaceIDParams`、`WorkspaceFilesResult`、`WorkspaceStatResult`、`FileEntryRow`、`FilePreviewRow`、`FileKind`、`PreviewKind` | [工作区文件](/zh/integrate/protocol/workspaces#工作区文件、git-与终端) |
+| `WorkspaceDiffParams`、`WorkspaceDiscardParams`、`WorkspaceCommitParams`、`ChangesResult`、`FileChangeRow`、`FileDiffResult`、`ChangeKind`、`Staged`、`HeadRow`、`CommitResult` | [Git 改动](/zh/integrate/protocol/workspaces#工作区文件、git-与终端) |
+| `EnvironmentFoldersParams`、`EnvironmentFoldersResult`、`EnvironmentMakeFolderParams`、`EnvironmentMakeFolderResult` | [选择环境文件夹](/zh/integrate/protocol/workspaces#工作区文件、git-与终端) |
+| `TerminalOpenParams`、`TerminalOpenResult`、`TerminalResizeParams`、`TerminalParams` | [终端](/zh/integrate/protocol/workspaces#工作区文件、git-与终端) |
 
 ## 模型、工具与 MCP
 
@@ -184,10 +184,6 @@
 | `HubListConversations`、`HubConversations`、`HubConversation` | [list_conversations](/zh/engine/hub#工具) |
 | `HubReadConversation`、`HubTurns`、`HubTurn`、`HubMessage`、`HubTurnEnded`、`End` | [read_conversation](/zh/engine/hub#工具)；`End` 是轮次怎么结束：`completed`、`failed`、`interrupted` |
 | `HubTodo`、`HubTodoStatus` | [add_todo、update_todo、list_todos](/zh/engine/hub#工具)；比 `TodoRow` 窄，字段名是 `workspace`、`conversation`、`created` |
-
-::: info 演进
-这一页原先列 166 个类型。部署模型目录、用户技能、身份与在场时间、设备工具、工作区文件/Git/终端等能力加入后，当前契约有 242 个。旧的 `AttachmentReadParams`、`AttachmentReadResult`、`EnvironmentKind`、`WorkspaceSetKindParams` 已不在契约里；附件改由认证 HTTP 路径读取。
-:::
 
 ## 代码位置
 

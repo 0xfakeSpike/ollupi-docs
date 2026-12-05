@@ -4,9 +4,7 @@ When the agent wants to do something that needs the user's go-ahead, or needs th
 
 Which calls need asking is decided by the policy and the rules, see [permissions](/integrate/protocol/permissions); the fields of an item (`ItemRow`) are on [turns and items](/integrate/protocol/turns); how a client keeps the requests waiting for an answer is on [writing a client](/integrate/client).
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every method, notification, type and real message, is [in Chinese](/zh/integrate/protocol/approvals).
-:::
+[Full guide in Chinese](/zh/integrate/protocol/approvals)
 
 The full page covers:
 

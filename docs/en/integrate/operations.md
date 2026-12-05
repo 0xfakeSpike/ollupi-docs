@@ -4,9 +4,7 @@ Day-to-day operation of the engine once it is live: shutdown, backup, upgrade, o
 
 The engine has no metrics endpoint and intentionally sparse logs, but it is not log-free: catalog reload failures and stale-upload cleanup failures use the process's default `slog` logger. Hosts must also record returned errors. The store feed is dispatched from its own serial goroutine after commit; callbacks must be fast because one slow callback delays later events, but they do not execute on the transaction's goroutine. Wrap `host.Config.Dial` (and `ClientFor` when used) to time model calls.
 
-::: info Full page in Chinese
-This page is being translated. The complete version is [in Chinese](/zh/integrate/operations).
-:::
+[Full guide in Chinese](/zh/integrate/operations)
 
 The full page covers:
 

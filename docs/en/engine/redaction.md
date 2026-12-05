@@ -4,9 +4,7 @@ Redaction replaces sensitive values with placeholders before a request is sent t
 
 The replacement works both ways: what goes out is `<PHONE:a1b2c3d4>`, the model's answer uses the same placeholder, and once it is restored the interface and tools get the real number. When the model needs to act on the value, the arguments of its tool calls are restored too, so the task is unaffected. For where redaction sits in the overall security design, see [Security overview](/engine/security).
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every detail and code reference, is [in Chinese](/zh/engine/redaction).
-:::
+[Full guide in Chinese](/zh/engine/redaction)
 
 The full page covers:
 

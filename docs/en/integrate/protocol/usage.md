@@ -14,9 +14,7 @@ Usage records the tokens that models consume: one row for each model reply, aggr
 ]}}
 ```
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every parameter, type and limit, is [in Chinese](/zh/integrate/protocol/usage).
-:::
+[Full guide in Chinese](/zh/integrate/protocol/usage)
 
 The full page covers:
 

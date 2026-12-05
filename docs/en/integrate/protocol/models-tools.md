@@ -2,9 +2,7 @@
 
 The deployment operator manages the live model catalog with `catalog/read` and `catalog/set`; ordinary connections see only the models they may select through `model/list`. Skills are per-user records managed through `skill/*`. `tool/list` combines built-ins, host providers, tools declared by connected devices, and the user's MCP servers. The contract types 16 built-in tools; other tool arguments and outputs remain generic JSON.
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every method, notification, type and real message, is [in Chinese](/zh/integrate/protocol/models-tools).
-:::
+[Full guide in Chinese](/zh/integrate/protocol/models-tools)
 
 The full page covers:
 

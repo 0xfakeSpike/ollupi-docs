@@ -2,9 +2,7 @@
 
 Long-term memories are notes the engine distills from turns that have ended; a running session loads the part that fits. A client uses `memory/*` to see and edit them, and follows sequenced `memory/changed` notifications. Extraction runs only while `memory` and `learn` are enabled and the user-selected `learnModel` names a connection in the deployment catalog; an empty selection advances past turns without generating memories.
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every method, notification, type and real message, is [in Chinese](/zh/integrate/protocol/memory).
-:::
+[Full guide in Chinese](/zh/integrate/protocol/memory)
 
 The full page covers:
 

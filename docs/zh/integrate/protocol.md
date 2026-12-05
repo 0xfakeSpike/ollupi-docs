@@ -29,7 +29,7 @@
 
 之后 `app.EnsureUser` 建好用户行、设置和用户的第一个执行环境（失败回 500），再校验 Origin；分片部署时 `Options.Admit` 只放行分到本分片的用户，否则 503 `this user is not served here now; try again`。`/healthz` 直接回 200；503 都带 `Retry-After`，取值是 1 到 `RetryWithin` 秒之间的随机整数，默认上限 5 秒。
 
-令牌不进 URL（访问日志会保留 URL），有两种传法：`Authorization: Bearer <token>`；浏览器改用子协议 `new WebSocket(url, ["ollupi.token", token])`，网关读 `ollupi.token` 后面紧跟的那一项。`NewServer` 要求 `Token` 或 `Authenticate` 二选一，否则启动失败；令牌的签发不归引擎管，见[认证](/zh/integrate/extend#认证)。
+令牌不进 URL（访问日志会保留 URL），有两种传法：`Authorization: Bearer <token>`；浏览器改用子协议 `new WebSocket(url, ["ollupi.token", token])`，网关读 `ollupi.token` 后面紧跟的那一项。`NewServer` 要求 `Token` 或 `Authenticate` 二选一，否则启动失败；令牌的签发不归引擎管，见[认证](/zh/integrate/extend#认证与服务端装配)。
 
 ## 连接模型
 

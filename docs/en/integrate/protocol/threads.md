@@ -2,9 +2,7 @@
 
 A session (thread) is one continuous conversation. A client creates, lists, reads, renames, marks read, archives and deletes it with `thread/*`, and follows its changes with `thread/changed`. Turns and items are on [turns and items](/integrate/protocol/turns); connecting, authentication, the handshake and error codes on the [gateway protocol](/integrate/protocol); how to use `seq` to line up a page you read with the notifications that follow it on [writing a client](/integrate/client).
 
-::: info Full page in Chinese
-This page is being translated. The complete version, with every method, notification, type and real message, is [in Chinese](/zh/integrate/protocol/threads).
-:::
+[Full guide in Chinese](/zh/integrate/protocol/threads)
 
 The full page covers:
 
@@ -19,7 +17,7 @@ Every current thread has both a `workspaceId` and an `environmentId`. If
 `thread/start` omits `workspaceId`, Ollupi uses the scratch workspace owned by
 the selected environment (or by the user's first environment when both IDs are
 omitted). A GitHub repository project may be started in any environment owned
-by the user; a scratch, hub, or legacy fixed-folder project can run only in its
+by the user; a scratch, hub, or fixed-folder project can run only in its
 saved environment. Omitting `environmentId` uses the workspace's saved import
 environment when it has one, otherwise the user's first environment.
 
