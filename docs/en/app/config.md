@@ -15,4 +15,4 @@ When connected to a remote Ollupi, its databases and Sandbox providers are autho
 
 ## Desktop appearance {#appearance}
 
-Open **Settings → Appearance** to preview and choose Stone and moss or Dusk. Choose System, Light, or Dark separately. This Mac remembers both settings.
+Open **Settings → Appearance** to preview and choose Stone and moss, Dusk, or Blueprint. Choose System, Light, or Dark separately. This Mac remembers both settings.
