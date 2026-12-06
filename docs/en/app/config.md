@@ -15,4 +15,4 @@ When connected to a remote Ollupi, its databases and Sandbox providers are autho
 
 ## Desktop appearance {#appearance}
 
-Open **Settings → Appearance** to preview and choose Stone and moss, Dusk, or Orbital. Orbital draws Tianwen-2 and asteroid 2016 HO3 on the new conversation screen and traces star paths along the sidebar. Choose System, Light, or Dark separately. This Mac remembers both settings.
+Open **Settings → Appearance** to preview and choose Stone and moss or Dusk. Choose System, Light, or Dark separately. This Mac remembers both settings.
