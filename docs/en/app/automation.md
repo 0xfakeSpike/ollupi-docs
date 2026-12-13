@@ -54,4 +54,6 @@ Open **Radar** in the sidebar. In Models, configure a loopback connection on the
 
 Keep Desktop connected for browser access. Radar can read the timeline and inspect individual photos. Enable image input in Models only after enabling vision on the inference server. Text models do not get the photo tool. The requested photo is sent with the next inference only.
 
+Starting with Desktop 0.8.56, Radar prefers an existing X Home tab in the current conversation. It keeps a manually opened timeline on first use and reuses the page for retries within a minute of failure. If posts are visible but **Read X timeline** fails, expand the tool result. The counts of candidate articles (`articles`) and timestamped post links (`status timestamps`), together with the `loading indicator`, help distinguish slow loading from an unrecognized layout. A read failure alone cannot establish that the X session has expired.
+
 The server stores post excerpts, authors, source IDs, reasons and destination threads in SQLite. A new thread starts with a read-only local Qwen review in the selected project. Continue there to decide what to do. Automated reviews cannot post, submit applications or edit the project.
