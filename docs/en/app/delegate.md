@@ -1,6 +1,10 @@
 # Coordinate projects with Super Agent
 
-Use **+ beside a project** when you know which files to work on. Choose **New task** (⌘N) for work that spans projects. Both drafts become conversations when you send the first message.
+Use **+ beside a project** to start a separate conversation when you know which files to work on. For work that spans projects, choose **Super Agent** or **New task** (⌘N) in the sidebar.
+
+Desktop 0.8.60 and iOS 1.0.2 share one Super Agent conversation when both connect to the same Ollupi v0.35.44 gateway with the same profile. On iOS, open the Super Agent tab to continue. Sending the first message creates the conversation. If both devices send at once, both messages go into that conversation.
+
+Back up the data directory before upgrading. The server migrates SQLite to schema 40 on first launch. Older versions cannot open it. If you have several conversations, the migration selects the most recently updated unarchived top-level conversation. Search for older titles or messages with ⌘K in Desktop. After you archive the current conversation, the next message starts a new one.
 
 ## Check the scope first
 

@@ -40,7 +40,7 @@ An environment is an execution location supplied by an Ollupi Sandbox provider. 
 
 The sidebar groups conversations by repository workspace or environment scratch workspace.
 
-- Click + beside a project and choose the environment, model and policy. **New task** (⌘N) opens [Super Agent](/app/delegate).
+- Click + beside a project and choose the environment, model and policy. **New task** (⌘N) returns to the same [Super Agent](/app/delegate) conversation.
 - Rename it from the sidebar or title bar.
 - An archived conversation accepts no new messages and its scheduled tasks are skipped until it is restored.
 - Deleting it also deletes its attachments, reporting-subagent conversations and scheduled tasks, but not files in its checkout.

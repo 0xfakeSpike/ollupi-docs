@@ -4,6 +4,10 @@ The hub is the one place where a user plans all of their projects: the user says
 
 The hub has two parts: a workspace called hub, and the hub main agent that answers in it. For what a workspace and a session are, see [Core concepts](/intro/concepts); for the kinds of workspace and their protocol methods, see [Workspaces and environments](https://github.com/0xfakeSpike/ollupi/blob/v0.35.40/gateway/protocol.go).
 
+Ollupi v0.35.44 keeps one current conversation per hub. SQLite migration 40 selects the first unarchived top-level conversation ordered by update time, creation time and ID, all descending. Older conversations remain searchable with the `hubHistory` flag. A late reply in an older conversation cannot replace the current one.
+
+Desktop 0.8.60 and iOS 1.0.2 resume the current conversation through `thread/list` scoped to the hub. Concurrent `thread/start` calls queue both first messages in the same conversation. Use the returned thread ID and reuse the proposed UUID on retry. Restoring an archived conversation preserves any newer current conversation.
+
 ## Model selection
 
 `list_models` returns the available connections and the default. Pass a `provider/model` connection to `start_conversation` or `send_message` to choose a model when sending work. Use `set_conversation_model` with `conversation` and `connection` to change the next model without sending a message.
