@@ -1,5 +1,7 @@
 # Multi-user deployment
 
+For a single always-on machine, start with [one server](/operate/server). This page covers custom routing, placement and failover.
+
 How to deploy the engine as a service of several processes and several shards: how many shard processes, routing layers and catalogs to run, how users are placed on shards, and how a standby process takes over when a process dies. The details of the mechanism (leases, epoch fencing, the placement algorithm) are on [shards and leases](/engine/sharding).
 
 The complete shard example, lease timing and takeover sequence are also

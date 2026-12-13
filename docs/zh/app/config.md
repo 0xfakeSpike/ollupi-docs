@@ -13,7 +13,7 @@ Desktop 可以使用自己启动的本机 Ollupi，也可以连接远端 Ollupi�
 | `attachments/` | 消息附件 |
 | `users/` | Desktop 管理的 Mac runner 默认基目录；环境和 GitHub checkout 在这里按身份与环境分开 |
 
-两个 SQLite 在运行时可能有 `-wal` 和 `-shm`，不要只复制主文件做热备份。要备份或搬迁，先退出 Desktop 或停止独立 Ollupi，再一起复制 `data/` 与 `attachments/`。
+两个 SQLite 在运行时可能有 `-wal` 和 `-shm`，不要只复制主文件做热备份。要备份或搬迁，先退出 Desktop 或停止独立 Ollupi，再一起复制 `data/` 与 `attachments/`。另行备份 Sandbox 的工作目录和本地文件夹。只还原数据库和附件，找不回项目里未提交的修改。
 
 `deployment.sqlite` 要是权限 `0600` 的普通文件。模型 API key 与 Sandbox token 在其中以明文保存；`~/.ollupi/data` 应只让运行 Ollupi 的账户读取，也不能放进任何工作区。
 
@@ -59,7 +59,7 @@ Desktop 管理的 runner 默认以 `~/.ollupi/users` 为基目录，开启托管
 
 ## 工作区与 checkout
 
-添加工作区时填写 GitHub 仓库 URL。工作区记录仓库身份，不永久绑定一个本机文件夹。会话选择环境后，Ollupi 在打开项目文件、终端或运行 agent 时准备该环境里的 checkout；同一个工作区可在多个环境有不同路径。
+本机服务可以添加本地文件夹，在原目录操作。选择 GitHub 仓库时填写仓库 URL。工作区记录仓库身份，不永久绑定一个本机文件夹。会话选择环境后，Ollupi 在打开项目文件、终端或运行 agent 时准备该环境里的 checkout；同一个工作区可在多个环境有不同路径。
 
 私有仓库的 SSH key 或 GitHub 凭据要配置在 runner 所用的 macOS 账户里，不存在 Desktop Renderer 中。
 
@@ -74,7 +74,7 @@ Desktop 管理的 runner 默认以 `~/.ollupi/users` 为基目录，开启托管
 | `<OLLUPI_GATEWAY_TOKEN>.<profile>` | 该身份的普通连接 |
 | `<OLLUPI_OPERATOR_TOKEN>.<profile>` | 该身份，同时具有模型目录与身份管理权限 |
 
-新部署的身份是 `admin`。profile 必须已经存在；随便在 token 后写一个名字不会自动开户。
+新部署的身份是 `admin`。后缀必须是已有身份。持有同一密钥的人可以更换已有身份后缀，切换身份不能用来隔离互不信任的人。
 
 ## 连接远端
 
@@ -100,17 +100,7 @@ beta.40 起，部署配置的权威文件是 `data/deployment.sqlite`：
 
 若确实要重置本机部署：退出 Desktop，把 `~/.ollupi` 整体改名为备份，再重新打开并点 **在这台 Mac 上开始**。这会让本机身份、会话、模型、Sandbox endpoint 和附件都暂时消失，但不会删除 Electron 的服务器列表与浏览器登录态。要连同设备状态重置，必须另行备份并处理 `~/Library/Application Support/Ollupi`，不要混为同一个操作。
 
-## 代码位置
-
-| 位置 | 职责 |
-| --- | --- |
-| Ollupi `store/sqlite/` | `store.sqlite` |
-| Ollupi `store/sqlite/deployment.go`、`sandbox/endpoints/` | `deployment.sqlite` |
-| Desktop `apps/desktop/src/main/db.ts` | Electron `settings.sqlite` |
-| Desktop `apps/desktop/src/main/backend/sandboxEndpoints.ts` | endpoint schema 与旧库导入 |
-| Desktop `apps/desktop/src/main/localServer.ts` | 本机 runner 与 Ollupi 配置 |
-| Desktop `apps/desktop/src/main/backend/servers.ts` | 服务器列表和远端凭据 |
 
 ## 桌面外观 {#appearance}
 
-打开 **设置 → 外观**，可以预览并选择石与苔、暮色或蓝图。明暗可以跟随系统，也可以固定为浅色或深色。选择会保存在这台 Mac 上。
+打开 **设置 → 外观**，可以预览并选择暮色（默认）、石与苔或蓝图。明暗可以跟随系统，也可以固定为浅色或深色。选择会保存在这台 Mac 上。

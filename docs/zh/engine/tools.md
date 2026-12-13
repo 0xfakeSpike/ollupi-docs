@@ -6,7 +6,7 @@
 
 ## 为什么这样设计
 
-- **工具只给模型用。** 协议有 `tool/list`，没有直接调用工具的方法；界面要做的事走专门方法（如 `cron/list`），工具层也没有跳过权限的直调路径。见[网关协议](/zh/integrate/protocol)。
+- **工具只给模型用。** 协议有 `tool/list`，没有直接调用工具的方法；界面要做的事走专门方法（如 `cron/list`），工具层也没有跳过权限的直调路径。见[网关协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)。
 - **审批绑定执行内容。** 两段式工具先 `Prepare` 冻结要执行的内容再判定，批准的就是这一份。见[审批流程](/zh/engine/permissions#审批流程)。
 - **失败交还模型。** 参数无效、被规则拒绝、执行出错都变成工具结果；panic 由注册表接住，只让这次调用失败。
 - **只读并行，其余按顺序。** 最多 8 个，只看 `ReadOnlyHint`，不看参数；MCP 服务器自己声明的只读不采信。
@@ -61,12 +61,13 @@
 | `workspace` | `read_file`、`glob`、`grep` | 是 | 见[读文件和搜索](#读文件和搜索) |
 | `web` | `web_fetch` | 否 | 见[网页](#网页) |
 | `plan` | `update_plan` | 是 | `explanation`（≤500）、`plan[]`（1 到 12 步） |
-| `user_input` | `request_user_input` | 是 | 1 到 4 个问题，见[提问的请求与类型](/zh/integrate/protocol/approvals#userinputrequestparams) |
-| `subagents` | 8 个 `-sub-agent` 工具 | 是 | `description`（1 到 80）、`prompt`（1 到 20000） |
+| `user_input` | `request_user_input` | 是 | 1 到 4 个问题，见[提问的请求与类型](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go) |
+| `subagents` | `general-sub-agent`、`explore-sub-agent`、`verify-sub-agent` | 是 | `description`（1 到 80）、`prompt`（1 到 20000） |
 | `context` | `read_tool_output` | 是 | `output_id`、`offset`、`length`（默认 8000，上限 20000） |
 | `deferred_tools` | `load_tools` | 是 | `names[]`，见[延迟加载](#延迟加载) |
 | `memory` | `memory_search` | 是 | 见[记忆](/zh/engine/memory) |
-| `hub` | `list_workspaces`、`start_conversation`、`send_message`、`list_conversations`、`read_conversation`、`add_todo`、`update_todo`、`list_todos` | `list_*`、`read_conversation` | 只在 `host.Config.Hub` 为真时装配，见[中枢](/zh/engine/hub) |
+| `conversations` | `find_conversations`、`read_conversation_trace` | 是 | 主 agent 与中枢可用 |
+| `hub` | `list_workspaces`、`read_workspace_readme`、`start_conversation`、`send_message`、`list_conversations`、`read_conversation`、`add_todo`、`update_todo`、`list_todos` | `list_*`、`read_conversation`、`read_workspace_readme` | 只在 `host.Config.Hub` 为真时装配，见[中枢](/zh/engine/hub) |
 | `skills` | `get_skills_root_dir`、`list_skills`、`activate_skill`、`read_skill_resource` | 是 | 见[技能与 MCP](/zh/engine/skills-mcp) |
 | `cron` | `create_scheduled_job`、`pause_scheduled_job`、`delete_scheduled_job`、`list_scheduled_jobs` | `list_scheduled_jobs` | 见[定时任务](/zh/engine/cron) |
 | `tool_registry` | `list_tool_providers`、`list_tools_for_provider` | 是 | 自省 |
@@ -89,7 +90,7 @@
 
 工具的输出原样进入提示词：`prompt.OutputText` 把字符串去掉首尾空白后照原样给出，其他 JSON 缩进排版后给出，不加引号与围栏。
 
-写进日志的是完整结果，只在超出输入预算时才在提示词里裁剪（`prompt/observation.go`）：单条最多 6000 token，已结束轮次的最多 512（能省下窗口 10% 以上时），最少 256，超出时保留开头与结尾，中间换成一句写清楚怎么读回的提示：
+写进日志的结果在渲染给模型时可能进一步裁剪，见[工具输出裁剪](/zh/engine/context#工具输出裁剪)。截断提示示例：
 
 ```text
 [... characters 8000-52000 of this output omitted; call read_tool_output with output_id "<条目 ID>" and offset 8000 to read them ...]
@@ -99,7 +100,7 @@
 
 ## 延迟加载
 
-工具定义占输入预算，工具太多时把一部分只列名字，用到再载入。每一步 `run` 先按权限算出看得见的工具，再由 `Window.Offer`（`prompt/tools.go`）分成发送的和只列名字的（deferred）：`load_tools` 不可见、或全部定义不超过输入预算的 10% 时全部发送；否则发送内置工具（名字里没有 `__`）、延迟 MCP 工具（名字是 `<服务器>__<工具>`）；内置工具还放不下时，只发送 `load_tools` 和 `Role.Core` 里的核心工具——只有精简主 agent 有核心工具（`read_file`、`run_command`），见[精简模式](/zh/engine/context#精简模式)。
+可见工具的定义超过输入预算 10% 时，如果角色声明了核心工具且能使用 `load_tools`，先发送核心工具与加载器，其余工具列出名称供按需加载。内置工具与 MCP 工具都可能推迟。没有核心集合或加载器就直接提供所有可见工具。详见[上下文管理](/zh/engine/context#延迟加载工具)。
 
 被延迟的工具按提供者分组列在系统提示词的 `# DEFERRED TOOLS` 一节。`load_tools`（`tool/builtin/loader`）只接受这一轮延迟列表里的名字（`Caller.Deferred`）；它不改状态：`Offer` 从会话里已完成的调用读出已载入的名字，按顺序追加到发送列表末尾。工具列表因此只变长、前缀不变，服务商缓存继续有效（见[记忆快照](/zh/engine/memory#快照)）。
 

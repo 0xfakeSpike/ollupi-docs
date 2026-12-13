@@ -1,22 +1,21 @@
-# Install and get started
+# Install Ollupi and choose a model
 
-Ollupi for macOS is an AI agent app. You talk to it in a project workspace; it reads and writes files, runs commands and looks things up online, and asks you before doing anything risky. This page takes you from the download to your first finished task.
+Bring an Apple silicon Mac running macOS 12 or later, a model provider API key and an empty folder. This exercise uses fictional meeting notes and needs no Git or Go.
 
-1. Download `Ollupi-<version>-arm64.dmg` from [Releases](https://github.com/0xfakeSpike/ollupi-desktop/releases/latest) (macOS 12 or later, Apple silicon) and drag Ollupi into Applications. Open it from Applications: automatic updates replace the running copy and fail if it is anywhere else.
-2. The app is not notarized yet, so macOS blocks the first launch. Open **System Settings → Privacy & Security** and click **Open Anyway**, or run `xattr -dr com.apple.quarantine /Applications/Ollupi.app`.
-3. Click **Start on this Mac**. Desktop starts its bundled Mac Sandbox and Ollupi services; no Go installation or token entry is required.
-4. Ollupi brings no model of its own. Open **Models** in the sidebar, click **Add provider**, choose DeepSeek, Qwen, Kimi, Zhipu GLM, OpenAI, Anthropic or Gemini, or **Other…** to enter an API yourself, and paste your API key.
-5. Add a workspace using a GitHub URL, or choose **Local folder** when connected to the Desktop-managed server on this Mac. Start a session and describe the task. Repository projects can use separate checkouts in different environments.
+## Start on this Mac
 
-The local services are separate processes: Mac Sandbox listens on loopback port `59191`, then Ollupi starts on `59188`. They stop when Desktop quits or switches to a remote server. A remote Ollupi deployment must provide its own external Sandbox.
+1. Download the arm64 DMG from [Desktop releases](https://github.com/0xfakeSpike/ollupi-desktop/releases/latest). Drag Ollupi to Applications and launch it there. If macOS blocks the unnotarized app, verify the source before choosing **Open Anyway** in **System Settings → Privacy & Security**.
+2. Choose **Start on this Mac**. Desktop starts the local Sandbox and Ollupi services. Already have a server? [Connect to it instead](/operate/server).
+3. Open **Models → Add provider**. Select the service that issued your key, enter the key, choose a model, check its context and output limits and save. If discovery fails, enter the provider’s model ID manually. Star a default for this profile.
 
-The approval policy has three levels. If unsure, keep Balanced: everyday coding and tests run without interruption, and the agent asks before touching anything outside the project.
+The connected server stores the key and shares the model catalog across profiles. Calls may incur charges. Use sample data and keep keys out of chat.
 
-| The agent wants to | Strict | Balanced (default) | Relaxed |
-|---|---|---|---|
-| Read and search files | Runs | Runs | Runs |
-| Edit project files, run commands inside the sandbox | Asks | Runs | Runs |
-| Fetch web pages, click or type in the browser, use external tools that change things | Asks | Asks | Runs |
-| Run a command with full access | Asks | Asks | Runs |
+## Ready to try it?
 
-[Full guide in Chinese](/zh/app/install)
+Check that a default model is selected. [Download two sample files and review a delivery promise](/app/review). Your first project gives the conversation access to its files.
+
+If the model is missing, check the active profile and server, then [troubleshoot](/app/troubleshooting).
+
+## Updates
+
+Launch from Applications and check **Settings → General**. The sidebar offers stable downloads and a restart to install. See [all releases](https://github.com/0xfakeSpike/ollupi-desktop/releases) for previews. Review [data and backups](/app/config) before upgrading.

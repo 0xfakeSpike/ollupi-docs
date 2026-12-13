@@ -10,7 +10,7 @@
 - **错过的触发只补一次。** 每次都从当前时刻算下一次，停机一周的 `@daily` 任务重启后只发一次，不会补发七次，也不会累积延迟。
 - **会话拒收的一次不算数。** 消息被会话拒绝（工作区归档、排队已满等）时这一次跳过、不计次数，时间照样往前走，任务按计划继续，不会因为一次失败堆积。
 - **一次性任务用写明日期的表达式加 `times: 1`。** cron 表达式没有年份，日期已过的一次性任务会在明年同一天跑。所以最后一次运行在 11 个月之后时拒绝创建或恢复。
-- **界面走专门的方法，不调工具。** 模型用 `create_scheduled_job` 等工具，界面用 `cron/list`、`cron/create` 等方法，返回类型化的行，两者共用 `cron` 包的 `Create`、`Pause`、`Delete`。见[网关协议](/zh/integrate/protocol)。
+- **界面走专门的方法，不调工具。** 模型用 `create_scheduled_job` 等工具，界面用 `cron/list`、`cron/create` 等方法，返回类型化的行，两者共用 `cron` 包的 `Create`、`Pause`、`Delete`。见[网关协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)。
 
 代价：检查粒度是一分钟；会话拒收的那一次没有任何记录，只是次数不涨；大量任务同时到点时和用户消息在同一个队列里排队，[混合负载实验](/zh/benchmarks/#混合负载与子-agent)里 1000 个任务同时到期，峰值期间到达的用户轮次等第一次模型请求的 p50 是 49.3 s，峰值 56.9 s 排空（模拟模型，v0.18.0）。
 
@@ -131,7 +131,7 @@
 
 ## 协议与界面
 
-`cron/list`、`cron/create`、`cron/pause`、`cron/delete` 四个方法和 `cron/changed` 一个通知，参数、返回值、错误码见[定时任务协议](/zh/integrate/protocol/cron)，此处不重复。
+`cron/list`、`cron/create`、`cron/pause`、`cron/delete` 四个方法和 `cron/changed` 一个通知，参数、返回值、错误码见[定时任务协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)，此处不重复。
 
 | 方法 | 走哪 |
 |---|---|

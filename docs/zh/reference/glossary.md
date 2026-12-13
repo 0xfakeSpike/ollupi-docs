@@ -28,7 +28,7 @@
 ## 会话与内容
 
 - **条目**（item）—— 一轮里的一步，由一条或几条记录折叠成，界面时间线由它组成；协议用同一个 item 形状表达持久化状态。代码：`conversation.Item`、`items` 表、`item/changed`。见 [持久化](/zh/engine/persistence)
-- **条目增量**（item delta）—— 回答和思考两种流式文本共用的通知，带条目 ID、`agentMessage` 或 `reasoning` 类型、增量内容与 offset；完整状态随后由 `item/changed` 给出。代码：`item/delta`。见 [协议](/zh/integrate/protocol)
+- **条目增量**（item delta）—— 回答和思考两种流式文本共用的通知，带条目 ID、`agentMessage` 或 `reasoning` 类型、增量内容与 offset；完整状态随后由 `item/changed` 给出。代码：`item/delta`。见 [协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)
 - **工具调用**（toolCall）—— 一个条目，参数、审批、提问、启动的子 agent 和结果都折叠在它上面。代码：`conversation.ItemToolCall`、`ToolCall` 记录。见 [工具系统](/zh/engine/tools)
 - **子 agent 报告**（agentReport）—— 子 agent 结束时写回启动它的那一轮的条目。代码：`conversation.ItemReport`、`ChildReported`。见 [执行模型](/zh/engine/execution)
 - **提示**（notice）—— 运行时告诉模型的话，比如工具为什么停了。代码：`conversation.ItemNotice`、`Notice` 记录。见 [执行模型](/zh/engine/execution)
@@ -72,7 +72,7 @@
 
 ## 存储与部署
 
-- **执行环境**（environment）—— 会话运行命令和文件工具的地方：某个沙箱提供者的一个沙箱，第一次用到时才建。每个用户有一个删不掉的第一个环境和每环境一个 scratch 工作区；会话开始时定下环境，之后不变。代码：`environments` 表、`account.Environment`、`environment.Boxes`。见 [网关协议](/zh/integrate/protocol/workspaces#执行环境的方法)
+- **执行环境**（environment）—— 会话运行命令和文件工具的地方：某个沙箱提供者的一个沙箱，第一次用到时才建。每个用户有一个删不掉的第一个环境和每环境一个 scratch 工作区；会话开始时定下环境，之后不变。代码：`environments` 表、`account.Environment`、`environment.Boxes`。见 [网关协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)
 - **工作区**（workspace）—— 文件、说明、提供方、权限和记忆的范围。scratch、hub 和固定目录工作区绑定一个环境；GitHub repository project 可在用户任意环境里有一份受管检出。代码：`workspaces`、`workspace_repositories` 表与 `account.Workspace`。见 [核心概念](/zh/intro/concepts)
 - **记忆**（memory）—— 后台从已结束轮次提炼、跨会话使用的笔记。代码：`memories` 表、`memory.Memory`、`extract.Extractor`。见 [记忆](/zh/engine/memory)
 - **记忆范围**（scope）—— 一条记忆对哪些会话可见：`global` 或 `workspace`。每个环境的 scratch workspace 也是普通的 workspace 范围；旧 `general` 数据已由迁移 0024 归入第一个环境的 scratch workspace。代码：`memory.Scope`。见 [记忆](/zh/engine/memory)
@@ -88,10 +88,10 @@
 - **部署数据库**（`deployment.sqlite`）—— 独立 `ollupi serve` 放在 `<home>/data/` 的部署级设置库，保存共享的模型 provider 目录及 sandbox endpoint、root 与 token。文件权限受限，但 API key 和 token 在 SQLite 里是明文。见 [部署](/zh/integrate/deploy)
 - **宿主**（host）—— 组装引擎的进程：开库、建模型客户端和工具、启动调度器、记忆提炼和定时任务。代码：`host.Config`、`host.New`、`server`。见 [引擎架构](/zh/engine/architecture)
 - **应用层**（app）—— 用户能做的每件事：一次检查加一个事务。网关只经它读写。代码：`app.App`。见 [引擎架构](/zh/engine/architecture)
-- **网关**（gateway）—— 引擎对外的唯一接口：WebSocket 上的 JSON-RPC 2.0。代码：`gateway.Server`。见 [协议](/zh/integrate/protocol)
-- **方法**（method）—— 客户端发给网关的一次请求，参数和结果都有类型。代码：`gateway/protocol.go` 的 `methods` 表。见 [协议](/zh/integrate/protocol)
-- **通知**（notification）—— 网关主动推给客户端、不需要回应的消息；会话、轮次、条目的变化通知带着改它的那次提交的序号。代码：`gateway/protocol.go` 的 `notifications` 表。见 [协议](/zh/integrate/protocol)
-- **服务端请求**（server request）—— 网关发给客户端、要它回应的请求，只有审批和提问两种。代码：`requestApproval`、`requestUserInput`。见 [协议](/zh/integrate/protocol)
+- **网关**（gateway）—— 引擎对外的唯一接口：WebSocket 上的 JSON-RPC 2.0。代码：`gateway.Server`。见 [协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)
+- **方法**（method）—— 客户端发给网关的一次请求，参数和结果都有类型。代码：`gateway/protocol.go` 的 `methods` 表。见 [协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)
+- **通知**（notification）—— 网关主动推给客户端、不需要回应的消息；会话、轮次、条目的变化通知带着改它的那次提交的序号。代码：`gateway/protocol.go` 的 `notifications` 表。见 [协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)
+- **服务端请求**（server request）—— 网关发给客户端、要它回应的请求，只有审批和提问两种。代码：`requestApproval`、`requestUserInput`。见 [协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)
 - **事件**（event）—— 一次提交带来的变化，发在 feed 上，网关把它翻成协议消息。代码：`store.Event`、`store.Change`。见 [引擎架构](/zh/engine/architecture)
 
 ## 桌面端

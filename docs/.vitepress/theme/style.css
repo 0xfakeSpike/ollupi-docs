@@ -49,8 +49,32 @@
 }
 
 .vp-doc table {
-  display: table;
-  width: 100%;
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.vp-doc :not(pre) > code,
+.vp-doc td,
+.vp-doc th {
+  overflow-wrap: anywhere;
+}
+
+.vp-doc td, .vp-doc th {
+  min-width: 7em;
+}
+
+.VPHero .image-src {
+  width: clamp(120px, 17vw, 240px);
+  height: auto;
+}
+
+.VPHero .tagline {
+  text-wrap: pretty;
+}
+
+.VPFeature .title {
+  color: var(--vp-c-brand-1);
 }
 
 /* The figures from the engine repository have white backgrounds. */

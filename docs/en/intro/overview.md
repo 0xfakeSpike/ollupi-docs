@@ -1,25 +1,23 @@
-# Overview
+# Where does Ollupi run?
 
-Ollupi is a pooled agent runtime made of three runtime components: the Go engine/server, the Desktop client and orchestrator, and an independent macOS runner. The engine accepts any number of sessions and schedules them within fixed session, model and tool limits; excess work waits in queues instead of starting unbounded processes.
+Desktop is a Mac application built on the Ollupi runtime. Suppose you ask it to find deadlines in meeting notes and check them every week. Whether that works while you are away depends on where the conversation, files and browser live.
 
-| Component | Responsibility |
-|---|---|
-| [ollupi](https://github.com/0xfakeSpike/ollupi) | The engine schedules sessions, persists their state and serves the gateway. Run it as a server or embed it in Go. |
-| [ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop) | The macOS client connects to a remote engine or starts the engine and Mac runner locally as separate processes. Browser tools run on the client Mac. |
-| [ollupi-sandbox-macos](https://github.com/0xfakeSpike/ollupi-sandbox-macos) | The Mac execution service accepts jobs from the engine over HTTP. It runs configured commands or manages project checkouts, files and terminals. |
+## Choose a setup
 
-These guides cover engine `v0.35.19` and Desktop `v0.8.23`. Sandbox providers connect the engine to a Mac runner, Cloudflare or a host-supplied execution environment.
+| Goal | Start here | Before leaving |
+|---|---|---|
+| Work with files on your Mac | [Install Desktop](/app/install) and choose a local folder | Close the window, keep the Mac awake and leave the app running |
+| Schedule work while your laptop is closed | [Run a server](/operate/server) with an independent sandbox | Keep the files there and avoid steps that need your laptop’s browser |
 
-## Where to start
+## Follow a weekly report
 
-| You want to | Start here |
-|---|---|
-| Use the desktop app | [Desktop app quickstart](/app/install) |
-| Embed the engine in your service | [Embed the engine](/integrate/embed) |
-| Run work on a Mac or in a remote sandbox | [Sandbox providers](/engine/sandbox), [Deployment](/integrate/deploy) |
-| Understand how it works | [Core concepts](/intro/concepts), [Architecture](/engine/architecture), [Execution model](/engine/execution) |
-| Build a client | [Client guide](/integrate/client), [Gateway protocol](/integrate/protocol) |
-| Find a feature | [Feature index](/reference/features) |
-| See performance data | [Benchmarks](/benchmarks/) |
-| Evaluate pooling | [Why Ollupi](/intro/why) |
-| Know what comes next | [Roadmap](/roadmap) |
+1. **Desktop** sends your message and attachments to the selected server. The built-in browser runs on this Mac.
+2. **The server** stores conversations, schedules messages and calls your configured model. Even a local deployment can send text, file excerpts and tool results to a remote model provider.
+3. **The sandbox** reads the material in the conversation’s environment. Two environments can have different files for the same project. Edits to a local folder change the originals.
+4. **You** review the result in the target conversation. Approvals wait for you. Stopping a turn leaves completed writes and external requests in effect.
+
+[Choose a workspace](/app/sessions) · [Limit actions](/app/permissions) · [Back up data](/app/config)
+
+## How can so many tasks stay open?
+
+A conversation waiting for an answer stays in the database and frees its execution slot. After a restart the server finds runnable work again. If an operation started without a recorded result, inspect its effects before retrying. See [pooling](/intro/why), [recovery](/engine/persistence) and [measurements](/benchmarks/).

@@ -1,4 +1,5 @@
 {
-  "version": "v0.35.19",
-  "protocolSha256": "153b873760111c3319cd42568acce4c1d44999bf8e2c8ad564ab6ac478b7a5a6"
+  "version": "v0.35.39",
+  "protocolSha256": "8c3d73ea62d74f59c1cc2e05100fd4f969fe5c7e95a2fb9ee24cd07b8ebc7f04",
+  "desktop": "v0.8.52"
 }

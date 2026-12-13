@@ -27,4 +27,4 @@ await Promise.all([
   syncSvgs(path.join(desktop, 'assets/brand'), 'logo'),
 ])
 // After the copies, so that a strict failure never leaves them half done.
-await checkDrift(root, engine)
+await checkDrift(root, engine, desktop)

@@ -1,5 +1,16 @@
 # 常见问题
 
+## 刚才的任务没动静
+
+| 看到什么 | 先做什么 |
+|---|---|
+| 发送后断线，原内容还在 | 等连接恢复，再看会话末尾是否已有那条消息。重复点发送可能创建另一轮 |
+| 已分派，待办没有结果 | 打开对应项目会话，处理审批或回答问题，再核对最后一次工具结果 |
+| 找不到刚改过的文件 | 比对服务器、身份、项目和环境。仓库的不同检出不共享未提交修改 |
+| 模型提示输入过大 | 先减小本轮附件和消息。新开会话只能减少旧历史，无法缩小新文件 |
+| 工具中断，结果未知 | 先核对文件、提交或外部系统的记录。确认操作没生效再重试 |
+
+
 先判断当前用的是 Desktop 管理的「这台 Mac」，还是手工添加的远端服务器。前者包含本机 Mac Sandbox 与 Ollupi 两个进程；后者的 Ollupi 和 Sandbox 都由远端部署负责。
 
 ## 「在这台 Mac 上开始」失败
@@ -8,7 +19,7 @@
 
 | 现象或日志 | 原因 | 处理 |
 | --- | --- | --- |
-| 端口已被占用 | 另一个进程监听 `59191` 或 `59188` | 退出旧 Ollupi/runner；开发构建可用 `OLLUPI_DEV_SANDBOX_PORT` 与 `OLLUPI_DEV_ENGINE_PORT` |
+| 端口已被占用 | 另一个进程监听 `59191` 或 `59188` | 先确认是否已启动另一份 Ollupi，再退出重复的实例 |
 | `local sandbox refused its health check` | runner 没启动好，或 token/HTTP 响应不对 | 先看 `local-server.log` 中 runner 的 stderr；不要只测 Ollupi `/healthz` |
 | `Choose a dedicated sandbox directory...` | 基目录包含用户 home、Ollupi `data`，或与它互相包含 | 在 **设置 → 环境 → Sandbox 服务配置** 选独立目录，不能选 `~` 或 `~/.ollupi/data` |
 | `deployment.sqlite must be a private file with mode 600` | 部署库不是普通私有文件 | 停止服务，确认它是普通文件并执行 `chmod 600 ~/.ollupi/data/deployment.sqlite` |
@@ -39,17 +50,11 @@ Desktop 管理的 Ollupi 异常退出会有限次重试，runner 退出也会带
 
 ## 协议版本不一致
 
-窗口顶部出现协议 hash 不一致时，Desktop 的生成类型和服务器的 `gateway/protocol.schema.json` 不同。升级较旧的一边；开发/发版人员用构建 Ollupi 二进制的同一个 checkout 执行：
-
-```bash
-OLLUPI_DIR=/path/to/Ollupi pnpm protocol:check
-```
-
-不要仅凭版本字符串猜兼容；连接实际比较的是 schema SHA-256。
+如果窗口提示协议不匹配，先确认选中的是预期服务器。更新桌面应用。若使用独立部署，联系服务维护者核对引擎与应用版本。恢复连接后，先检查原会话再决定是否重发。
 
 ## 添加工作区或检出失败
 
-当前「添加工作区」要求 GitHub SSH 或 HTTPS URL，不是选择本机文件夹。首次在某环境使用时，provider 才创建 checkout。
+只有连接 Desktop 管理的本机服务才能添加本地文件夹，直接使用原目录。GitHub 项目接受 SSH 或 HTTPS 地址，首次在某环境使用时才准备检出。
 
 - 私有仓库：把 SSH key/凭据配置在 Mac runner 的 macOS 账户或对应云环境里。
 - provider 不可用：环境仍可能留在列表里，但无法 resolve；先恢复 endpoint。
@@ -78,7 +83,7 @@ OLLUPI_DIR=/path/to/Ollupi pnpm protocol:check
 
 ## MCP 显示「未连接」
 
-「用到时启动」不是故障。真正失败时卡片会显示原因；修正命令、URL 或密钥并保存即可。MCP 在会话环境中启动，provider 缺少进程或 stdin/stdout 能力时也会失败。
+「用到时启动」不是故障。真正失败时卡片会显示原因；修正命令、URL 或密钥并保存即可。本地进程型 MCP 在身份的第一个环境中启动，provider 缺少进程或 stdin/stdout 能力时也会失败。
 
 ## 从头开始或恢复备份
 
@@ -89,15 +94,3 @@ OLLUPI_DIR=/path/to/Ollupi pnpm protocol:check
 3. 重新打开并点 **在这台 Mac 上开始**。
 
 这只重置本机 Ollupi 部署，不会清掉 `~/Library/Application Support/Ollupi/settings.sqlite` 的服务器列表或浏览器登录态。恢复时同样先停服务，再把整套目录换回；不要让新旧版本同时写一份数据库。
-
-## 代码位置
-
-| 位置 | 职责 |
-| --- | --- |
-| Desktop `apps/desktop/src/main/localServer.ts` | 本机两个进程与健康检查 |
-| Desktop `apps/desktop/src/main/backend/backend.ts` | 活动目标与拒绝状态 |
-| Desktop `apps/desktop/src/main/backend/servers.ts` | 远端 URL、token、Access 头与诊断 |
-| Desktop `apps/desktop/src/main/backend/sandboxEndpoints.ts` | 部署库权限与 endpoint 迁移 |
-| Desktop `apps/desktop/src/renderer/src/gateway/session.ts` | 重连与协议 hash |
-| Ollupi `cmd/ollupi/sandboxes.go` | 加载外部 Sandbox provider |
-| Mac runner `main.go` | runner 配置、鉴权和监听 |

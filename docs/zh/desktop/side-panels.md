@@ -95,7 +95,7 @@ PDF 字节转成 blob URL 放进 `iframe`，使用 Chromium 阅读器；图片�
 
 每行两行：第一行复选框和标题（最多两行），第二行是项目区域色的标签、备注、结果、那个会话的状态胶囊和打开会话的按钮；指针停上去或聚焦时，右侧浮出完成、放弃、指派三个动作（指派是一个 `Picker`，选"不分派"就回到未分派）。
 
-勾选完成或放弃调 `todo/update` 改 `status`，再点一次恢复；指派只改 `threadId`，不改状态。结束的待办落在下面的**归档**里，按月分胶囊（`endedAt`，没有时用 `updatedAt` 的前 7 位），月份新的在前，点开才列。协议见 [待办](/zh/integrate/protocol/todos)。
+勾选完成或放弃调 `todo/update` 改 `status`，再点一次恢复；指派只改 `threadId`，不改状态。结束的待办落在下面的**归档**里，按月分胶囊（`endedAt`，没有时用 `updatedAt` 的前 7 位），月份新的在前，点开才列。协议见 [待办](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)。
 
 ## 上下文
 

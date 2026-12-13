@@ -1,15 +1,25 @@
-# Memory
+# How memory reaches the next answer
 
-Memory lets the agent remember a user's preferences, a project's decisions and verified facts across sessions. The `extract` package distils notes in the background from turns that have just ended, a session loads a snapshot before its first model call, and the model looks up the rest on demand with `memory_search`. Each user has two switches: memory (`memory`) decides whether memories are used and learned, and learning (`learn`) decides only whether they are learned.
+Check four things when a remembered fact is missing. Was learning enabled? Was the turn processed? Is the note visible here? Did this request include it?
 
-The learning model is not a host-level model setting. The deployment catalog in `deployment.sqlite` defines the models the host serves, and each user selects one with `settings.learnModel`. The value must name a current catalog model; an empty value means "learn with no model." In that state the extractor still reads ended turns and advances its cursor, but it makes no model request and writes no model-derived changes. Existing memories can still be recalled and searched when `memory` is enabled.
+## Settings and scope
 
-Current memories have two scopes: `global`, visible in every thread, and
-`workspace`, visible with that workspace. Every current thread has a workspace;
-omitting a project at thread creation selects an environment's scratch
-workspace. The former `general` scope was a pre-scratch representation for
-threads outside a workspace. Migration 0024 moved those memories into the
-first environment's scratch workspace and removed `general` from the current
-scope enum and table constraint.
+Turning off `memory` disables learning and recall while preserving stored notes. With memory on and `learn` off, existing notes remain available. Learning also requires a usable catalog model in `learnModel`. Skipped work is not automatically replayed. Global notes belong to the profile. Workspace notes follow a project across checkouts. Each environment has a distinct scratch scope.
 
-[Full guide in Chinese](/zh/engine/memory)
+## Evidence and review
+
+`extract.Extractor` enqueues ended turns by profile, up to 256 at a time, including archived conversations. The cursor records enqueue progress. Jobs reference evidence and carry retry and slice progress. The extraction budget is the smaller of model input and 24,000 tokens and must reach 8,192. About two thirds are available for the first evidence slice.
+
+A normal pass proposes notes from evidence, then reviews candidates against sources and related notes. An audit can go directly to review. Foreground model work takes priority. Busy interruptions retry after about two seconds without counting as failures. Changes and queue progress commit together.
+
+## User edits
+
+Manual edits are protected. The commit checks update times again. Forgetting clears text and retains sources to block recreation from the same evidence. Review sensitive details before moving a note to global scope.
+
+## Recall
+
+New user input and checkpoints trigger ranking against the latest request. Identical selections reuse the previous snapshot. Inspect `memoryContext` to see what the model received. Budget is 2% of input, bounded to 256–3,200 tokens. Profile preferences get at most 400 tokens and one fifth of that budget. A matching workspace topic shadows its global counterpart. Use `memory_search` for additional active notes.
+
+## Retries
+
+Poll [memory/status](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go) for `pendingTurns` and `active`. Inspect `lastFailure`, `attempts` and `nextAttempt` for the earliest retry. Backoff doubles from one minute to one hour. The tenth failure increments `skipped` and sets `lastSkip`. Other ready jobs can proceed. See `memory/state.go`, `memory/recall.go`, `extract/extract.go` and `run/model.go`.

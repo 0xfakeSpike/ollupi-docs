@@ -29,7 +29,7 @@ flowchart LR
 - **路由无状态，分片自己再查一次。** 回调和路由器只认证、查目录、转发，可运行任意多个；分片在第一次服务某用户前确认该用户归自己。
 - **放置看负载，两选一。** 新用户随机抽两个接收新用户的分片，放到负载低的那个：新分片能分到一份，但不会吸走所有新用户。
 
-代价：容量靠分片数堆，单个分片仍是一个 SQLite 文件和一条连接；用户不能跨分片迁移；进程崩溃没释放租约时，接管要等租约过期；备用进程要能打开同一个库和附件目录；目录是所有分片和路由共用的依赖；分片只在同一台机器上测过，跨机器的扩展没有测。
+代价：容量靠分片数堆，单个分片仍是一个主库、单条写连接和只读连接池；用户不能跨分片迁移；进程崩溃没释放租约时，接管要等租约过期；备用进程要能打开同一个库和附件目录；目录是所有分片和路由共用的依赖；分片只在同一台机器上测过，跨机器的扩展没有测。
 
 ## 多用户隔离
 
@@ -53,7 +53,7 @@ flowchart LR
 
 ### 事件和连接
 
-网关的每条连接在 `initialize` 之后用 `Feed.Subscribe(user, ...)` 订阅自己用户的事件，事件只发给本人；没有用户的事件不发给任何人。一个用户最多同时有四条连接（`wshub.Options.PerKey` 默认 4），每条都收到这个用户的全部事件；第五条建立时最早的一条被顶掉，关闭码是 `StatusReplaced`（4000）。连接默认最长 `MaxAge` 20 小时，实际在 20 小时减去最多四分之一之间随机到点，以 `StatusGoingAway` 关闭。关闭码与重连见[接入客户端](/zh/integrate/client)。
+网关的每条连接在 `initialize` 之后用 `Feed.Subscribe(user, ...)` 订阅自己用户的事件，事件只发给本人；没有用户的事件不发给任何人。一个用户最多同时有四条连接（`wshub.Options.PerKey` 默认 4），每条都收到这个用户的全部事件；第五条建立时最早的一条被顶掉，关闭码是 `StatusReplaced`（4000）。连接默认最长 `MaxAge` 20 小时，实际在 20 小时减去最多四分之一之间随机到点，以 `StatusGoingAway` 关闭。关闭码与重连见[断线恢复](/zh/journal/submission)。
 
 心跳每 `PingEvery`（默认 30 秒）发一次 `ws.Ping`，最多等 `PongWithin`（15 秒）。ping 失败不一定断开：只有 `jsonrpc.Conn.Silent(sent)` 为真时 `wshub` 才 `CloseNow()`，而 `Silent` 只在读协程从发 ping 之前起就停在 `ws.Read` 上时为真。读协程等 pace 令牌（`messagesPerSecond` 50、`messageBurst` 200）或在满 inbox（`maxInboxMessages` 64、`maxInboxBytes` 8 MiB）上阻塞时不算沉默——这是服务端放慢读取，不是对端消失，连接不会被心跳断掉。
 
@@ -189,7 +189,7 @@ flowchart LR
 | 解析地址 | 503 `the user's shard cannot be reached now` |
 | `httputil.ReverseProxy` 转发，含 WebSocket 升级；等分片回应头部最多 30 秒 | 503 `the user's shard cannot be reached now; try again` |
 
-路由器不解析 JSON-RPC，只转发连接。转发时请求的 `Host` 换成目标地址的主机，所以分片网关的 `AllowedHosts` 要包含它。分片换手时，连在旧进程上的 WebSocket 断开，客户端重连，再次经路由器转到新地址；新持有者占有之前，客户端看到 503 并重试。重连见[接入客户端](/zh/integrate/client)。
+路由器不解析 JSON-RPC，只转发连接。转发时请求的 `Host` 换成目标地址的主机，所以分片网关的 `AllowedHosts` 要包含它。分片换手时，连在旧进程上的 WebSocket 断开，客户端重连，再次经路由器转到新地址；新持有者占有之前，客户端看到 503 并重试。重连见[断线恢复](/zh/journal/submission)。
 
 ### 负载均衡器回调
 
@@ -209,7 +209,7 @@ flowchart LR
 
 Ollupi 不做登录。登录在它之前完成，`auth.Authenticate(ctx, token)` 只回答"这是谁的令牌"。`auth.TokenOf` 先读 `Authorization: Bearer <token>`，再读 WebSocket 子协议 `["ollupi.token", token]`；令牌不进 URL，因为访问日志会记录 URL。认证服务暂时不可用时网关回 503 并带 `Retry-After`，路由器回 503 `no shard can take this user now`。
 
-网关的 `Options.Token` 是单用户网关的令牌，属于 `default` 用户；多用户时用 `Options.Authenticate` 取代它，两者都没有时 `gateway.NewServer` 报错。网关在令牌之前还校验 `Host`（`localhost`、`127.0.0.1`、`::1`、`AllowedHosts`）和 `Origin`（`localhost:*`、`127.0.0.1:*`、`[::1]:*`、`AllowedOrigins`），不在其中回 403。握手和子协议协商见[网关协议](/zh/integrate/protocol#认证)。
+网关的 `Options.Token` 是单用户网关的令牌，属于 `default` 用户；多用户时用 `Options.Authenticate` 取代它，两者都没有时 `gateway.NewServer` 报错。网关在令牌之前还校验 `Host`（`localhost`、`127.0.0.1`、`::1`、`AllowedHosts`）和 `Origin`（`localhost:*`、`127.0.0.1:*`、`[::1]:*`、`AllowedOrigins`），不在其中回 403。握手和子协议协商见[网关协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)。
 
 ## 单用户槽位限额
 
@@ -227,9 +227,14 @@ Ollupi 不做登录。登录在它之前完成，`auth.Authenticate(ctx, token)`
 
 ## 边界与已知问题
 
-- **租约接管只在一台机器上测过。** `bench crash -lease 1500ms` 在负载下 kill 8 次，备用进程接管 p50 1.3 s，没有轮次丢失、没有工具执行两次（[恢复](/zh/benchmarks/#恢复)）；进程分在几台机器上时没有测。
-- **多分片的吞吐在一台机器上测过，已经碰到上限。** 4096 个会话、64 个用户、每轮三次模拟模型调用（5 s ± 2 s），每个分片是一个 `bench serve` 进程、各有自己的库，客户端经路由器走协议，全部进程在同一台 M1 上：每秒完成 89.0（1 分片直连）、84.9（1 分片经路由器）、116.3（2 分片）、144.4（4 分片）个轮次，2 分片是 1 分片的 1.37 倍、4 分片 1.70 倍。4 分片时全部进程合计 5.3 核，机器先到上限；路由器本身 0.04 到 0.11 核，代价测不出（[分片](/zh/benchmarks/#分片)）。跨机器、或继续加数量时吞吐怎样没有测。
-- **吵闹邻居要靠 `UserSlots`。** `UserSlots` 默认不限：一个让 1024 个会话忙着的用户会占满 512 个槽位，其他用户的轮次 p50 等 206 s；设为 64 后只等 8 ms（[多用户](/zh/benchmarks/#多用户)）。不配可选的 `ClientFor` 时所有用户还共用部署目录里每个 provider/model 客户端的并发名额。
+以下三组均为 v0.35.19 在同一台 8 核 Apple M1、16 GiB 上的单次测量，模型和工具由驱动模拟。
+
+- **租约接管。** 400 个会话，租期 1,500 ms，8 次强制终止，重启中位数 1,427 ms。[故障窗口与原始记录](/zh/journal/takeover)
+- **同机扩展。** 4,096 个会话、64 个用户，经路由访问 1、2、4 个分片时每秒完成 93.5、108.6、120.1 轮。跨机器扩展仍待测量。[性能基准](/zh/benchmarks/)
+- **用户间争用。** 独立模型密钥、总槽位 512，一个重度用户维持 1,024 个活跃会话。每用户最多占 64 个槽位时，其他用户等到首个模型请求的中位数从 254.3 秒降到 8 毫秒。[多用户实验](/zh/journal/fairness)
+
+部署时还要考虑以下边界。
+
 - **旧持有者的工具停得晚。** epoch 挡住的是写库；旧进程槽位里正在执行的工具要等它的 ctx 被取消才停，在那之前沙箱里的副作用照常发生，新持有者把这些调用记为被切断。
 - **目录是共同依赖。** 路由对每条连接都查 `Locate`，分片的 `Admit` 也查目录，查不到时都回 503，客户端按 `Retry-After` 重试。持有者连续续约失败超过期限就放弃分片，所以目录长时间不可用时，所有分片都会停下。
 - **放置不看分片有没有持有者。** 新用户可能被放到一个 `accepting` 但暂时没有进程持有的分片上，在有进程占有它之前，这个用户的连接都回 503。

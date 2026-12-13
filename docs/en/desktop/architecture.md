@@ -17,4 +17,4 @@ Local startup is ordered: start the runner, pass its URL and token to Ollupi, wa
 
 Current code: `apps/desktop/src/main/index.ts`, `localServer.ts`, `renderer/src/gateway/session.ts`, `renderer/src/domains/device.ts`, and `shared/browserTools.ts`.
 
-For component and brand guidelines, see the Desktop [design guide (Chinese)](https://github.com/0xfakeSpike/ollupi-desktop/blob/v0.8.23/packages/ui/DESIGN.md).
+For component and brand guidelines, see the Desktop [design guide (Chinese)](https://github.com/0xfakeSpike/ollupi-desktop/blob/v0.8.52/packages/ui/DESIGN.md).

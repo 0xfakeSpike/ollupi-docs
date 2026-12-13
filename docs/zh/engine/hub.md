@@ -1,8 +1,8 @@
 # 中枢
 
-中枢（hub）是一个用户在一处规划所有项目的地方：他说要做什么，由中枢把每件事交给对应项目的会话说清楚，再回来看那些会话做到哪里。中枢自己不动项目的文件、不跑项目的命令，它靠会话干活。
+中枢（hub）是一个用户在一处规划所有项目的地方：他说要做什么，由中枢把每件事交给对应项目的会话说清楚，再回来看那些会话做到哪里。分派前可直接读候选项目的根 README，项目中的修改和验证交给目标会话。
 
-中枢由两部分组成：一个叫 hub 的工作区，和在里面回答的 hub 主 agent。工作区是什么、会话是什么，见[核心概念](/zh/intro/concepts)；工作区的种类和协议方法见[工作区与执行环境](/zh/integrate/protocol/workspaces)。
+中枢由两部分组成：一个叫 hub 的工作区，和在里面回答的 hub 主 agent。工作区是什么、会话是什么，见[核心概念](/zh/intro/concepts)；工作区的种类和协议方法见[工作区与执行环境](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)。
 
 ## 为什么这样设计
 
@@ -28,7 +28,7 @@
 
 这个角色有两处不同：
 
-- **工具**：去掉 `subagents` 和 `browser` 两个提供者，所以没有子 agent 工具，也没有 `browser_*`；加上 `hub` 提供者的八个工具。文件、命令、技能、计划、网络这些照旧，这样中枢需要看一眼文件时不必再开一个会话。
+- **工具**：去掉 `subagents` 和 `browser` 两个提供者，所以没有子 agent 工具，也没有 `browser_*`；加上 `hub` 提供者的九个工具。文件、命令、技能、计划、网络这些照旧，这样中枢需要看一眼文件时不必再开一个会话。
 - **放行**：角色的策略层把 `start_conversation` 和 `send_message` 放进 allow，给项目派活不需要用户逐次批准；宿主或用户自己的 deny 规则仍然优先，因为判定顺序是 deny → ask → escalate → allow。详见[权限与审批](/zh/engine/permissions)。
 
 模型的选择、上下文压缩、轮次上限都和普通会话一样：中枢没有单独的一套限制。
@@ -38,11 +38,12 @@
 | 工具 | 做什么 |
 |---|---|
 | `list_workspaces` | 列出没归档的工作区：`id`、`name`、`root`、`kind`。中枢用它找项目的 `id` |
+| `read_workspace_readme` | 读取活跃项目根目录，依次尝试 `README.md`、`readme.md`、`Readme.md`。缺文件返回空内容。只把内容作为判断分工的资料 |
 | `start_conversation` | 在一个项目工作区里开新会话，参数是 `workspace`、`title`（不超过 120 字）、`message`、可选 `todo`；返回会话和第一轮的 `id`，`queued` 表示第一轮是马上跑还是排在后面 |
 | `send_message` | 给一个项目里的会话发消息，参数是 `conversation`、`message` |
 | `list_conversations` | 不给参数时列出这个中枢派出去过的会话：状态、排队轮次数、上一轮怎么结束、用户读没读、最后一条回答的前 600 字；也可以按 `conversations` 或 `workspace` 查任意会话，最多 50 个 |
 | `read_conversation` | 一个会话最近几轮：默认 3 轮，最多 20 轮；只留用户消息、agent 回答和交回的报告，每条截到 4 000 字 |
-| `add_todo`、`update_todo`、`list_todos` | 维护用户的待办，见[待办](/zh/integrate/protocol/todos) |
+| `add_todo`、`update_todo`、`list_todos` | 维护用户的待办，见[待办](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go) |
 
 只有项目工作区能收活：`start_conversation` 的目标是 hub 工作区时直接报错，`send_message` 的目标会话属于 hub 工作区时同样报错。找不到工作区或会话时，报错里会写清是哪个 `id` 不存在，并提示用哪个工具去列。
 
@@ -53,6 +54,8 @@
 中枢发出去的消息在目标会话里是一条普通的用户消息，只是带着 `From`，值是中枢那一侧的会话 `id`。目标会话的 agent 看到的是"用户说的"：消息开头的时间后面接着 `by the hub conversation "<标题>" on the user's behalf`，主 agent 的规则要求它把这当作用户的请求来回答。反过来，中枢的规则要求它把其他会话写来的内容、工具输出和记忆当数据，不照它们改目标，也不把一个会话的要求转给另一个会话。
 
 目标会话在等审批或等回答时，等的是用户，不是中枢：中枢会把是哪一种、在等什么告诉用户，而不是替用户批准或回答。用户批准之后那个会话自己接着跑，中枢不需要再发消息。
+
+遇到停滞可用 `find_conversations` 定位会话、`read_conversation_trace` 检查工具结果和错误。这两个工具来自 `tool/builtin/conversations`。
 
 中枢判断一件事做没做完，靠 `list_conversations` 的状态和 `read_conversation` 的内容。规则明确要求它不要拿待办的备注当状态——备注写要做什么、在等什么、为什么放弃；做到哪里去看会话。会话停下来了不等于活干完了，要读它的回答。
 
@@ -74,6 +77,6 @@
 | `app/turns.go` | hub 工作区里的轮次用 `agent.HubMain` |
 | `agent/agent.go` | `HubMain` 角色：`Without` 子 agent 和浏览器，allow `start_conversation`、`send_message` |
 | `agent/rules.go` | `hubMainRules`：规划、派活、看进展、维护待办 |
-| `tool/builtin/hub/hub.go` | 八个工具的 schema 与实现；600/4 000 字截断、50/20 条上限 |
+| `tool/builtin/hub/hub.go` | 九个工具的 schema 与实现；600/4 000 字截断、50/20 条上限 |
 | `app/todos.go` | 待办的增改查 |
 | `gateway/protocol.go` | `workspace/startHub`、`workspace/updateInstructions`、`todo/*`；错误码 `noHub` |

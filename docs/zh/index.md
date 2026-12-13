@@ -1,31 +1,11 @@
 ---
-layout: home
-title: Ollupi
-hero:
-  name: Ollupi
-  text: 池化调度 agent 的运行时
-  tagline: 会话、模型请求和后台工具各有并发上限。会话等待审批时让出槽位，进程重启后从持久化日志恢复。
-  image:
-    src: /logo/mark.svg
-    alt: Ollupi
-  actions:
-    - theme: brand
-      text: 安装桌面端
-      link: /zh/app/install
-    - theme: alt
-      text: 部署引擎与沙箱
-      link: /zh/integrate/deploy
-    - theme: alt
-      text: 项目概览
-      link: /zh/intro/overview
-features:
-  - title: 嵌入 Go 服务
-    details: 配置模型和沙箱，启动宿主，跑通第一轮任务。
-    link: /zh/integrate/embed
-  - title: 编写客户端
-    details: 连接网关、完成握手、发送消息并接收轮次事件。
-    link: /zh/integrate/client
-  - title: 评估运行容量
-    details: 查看不同并发下的轮次延迟、内存占用和重启恢复实测。
-    link: /zh/benchmarks/
+layout: page
+title: 面向大规模云服务的 Agent 运行时
+description: Ollupi 用 Go 实现多用户 Agent 调度。了解长期会话如何共享执行池，以及如何验证限流、故障恢复和分片扩展。
 ---
+
+<script setup>
+import Landing from '../.vitepress/theme/Landing.vue'
+</script>
+
+<Landing />

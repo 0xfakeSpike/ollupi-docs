@@ -1,0 +1,6 @@
+users=4 c=2 heavy=64 calls=2 heavy_calls=2 heavy_limit=2 slots=16 user_slots=0 run_s=12 alone_s=0.3 jain_others=0.996 heavy_peak_in_flight=2 heavy_refused_429=0 heavy_failed_turns=0 others_refused_429=0 others_failed_turns=0
+class=others turns=8 wait_p50_ms=5694 wait_p99_ms=5895 took_p50_s=6.0 took_p99_s=6.2 took_max_s=6.2
+class=heavy turns=92 wait_p50_ms=4670 wait_p99_ms=8011 took_p50_s=6.1 took_p99_s=9.4 took_max_s=9.4
+users=4 c=2 heavy=64 calls=2 heavy_calls=2 heavy_limit=2 slots=16 user_slots=4 run_s=12 alone_s=0.3 jain_others=1.000 heavy_peak_in_flight=2 heavy_refused_429=0 heavy_failed_turns=0 others_refused_429=0 others_failed_turns=0
+class=others turns=112 wait_p50_ms=9 wait_p99_ms=41 took_p50_s=0.3 took_p99_s=0.3 took_max_s=0.3
+class=heavy turns=96 wait_p50_ms=5938 wait_p99_ms=7584 took_p50_s=6.4 took_p99_s=8.0 took_max_s=8.0

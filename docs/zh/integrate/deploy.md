@@ -1,5 +1,7 @@
 # 多用户与分片部署
 
+只需一台长期运行的服务？先走[单机部署](/zh/operate/server)。本页适合要接入自有路由、目录和故障转移的宿主。
+
 这一页讲怎样把引擎部署成多进程、多分片的服务：分片进程、路由层和目录库各起几个，用户怎样被放到分片上，进程挂掉时备用进程怎样接管。机制的细节（租约、epoch 围栏、放置算法）见[分片与租约](/zh/engine/sharding)。
 
 ## 三个角色
@@ -296,7 +298,7 @@ D=/srv/ollupi
 ./ollupi -role shard -shard s2 -home $D/s2 -listen :9002 -advertise http://127.0.0.1:9002 -catalog $D/catalog.sqlite &
 ```
 
-客户端连 `ws://<路由器>:8080/`，带 `Authorization: Bearer tok-a`，之后照[网关协议](/zh/integrate/protocol)握手。有负载均衡器时，把 callout 配成它的外部处理服务，按请求头 `x-ollupi-shard` 把连接路由到对应分片的后端组，默认后端指向路由器。
+客户端连 `ws://<路由器>:8080/`，带 `Authorization: Bearer tok-a`，之后照[网关协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)握手。有负载均衡器时，把 callout 配成它的外部处理服务，按请求头 `x-ollupi-shard` 把连接路由到对应分片的后端组，默认后端指向路由器。
 
 这段代码里几处不能省：
 
@@ -354,7 +356,7 @@ D=/srv/ollupi
 | 旧租约已过期或已放掉，备用还没拿到 | 回 503 `no process holds the user's shard now; try again` |
 | 持有者正常退出 | 网关以 1001 `server shutting down` 关掉连接；之后同上一行，直到备用拿到租约 |
 | 新持有者拿到租约后重连 | 连接成功。`initialize` 之后，网关把这个用户所有待回答的审批和提问重发一遍 |
-| 断线期间的变化 | 不补发。客户端重读它关心的会话，见[客户端](/zh/integrate/client) |
+| 断线期间的变化 | 不补发。客户端重读它关心的会话，见[断线恢复](/zh/journal/submission) |
 
 路由器的这两种 503 不带 `Retry-After`，客户端按协议退避重连；分片自己回的 503（`Admit` 拒绝、准入限流、令牌暂时查不了）带 `Retry-After`。
 

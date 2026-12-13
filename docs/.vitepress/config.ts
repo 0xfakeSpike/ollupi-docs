@@ -11,100 +11,101 @@ const repository = 'https://github.com/0xfakeSpike/ollupi'
 type Entry = { en: string; zh: string; link: string }
 type Group = { en: string; zh: string; items: Entry[] }
 
-// One sidebar per reader group. The key is the URL folder; every page of a
-// group lives in that folder, so the sidebar follows the reader around.
-// `shared` gives a folder or page outside these the sidebar of a group.
-const about: Group[] = [
+const journal: Group[] = [
   {
-    en: 'About Ollupi',
-    zh: '了解 Ollupi',
+    en: 'Engineering journal', zh: '开发手记',
     items: [
-      { en: 'Overview', zh: '项目概览', link: 'intro/overview' },
-      { en: 'Core concepts', zh: '核心概念', link: 'intro/concepts' },
-      { en: 'Why Ollupi', zh: 'agent 需要一个池子', link: 'intro/why' },
+      { en: 'Work by date', zh: '开发年表与证据', link: 'journal/' },
+      { en: 'Per-user limits', zh: '有配额，为什么还会排队？', link: 'journal/fairness' },
+      { en: 'Fencing stale writers', zh: '旧进程醒来后还能写吗？', link: 'journal/takeover' },
+      { en: 'Ordered delivery', zh: '慢订阅者与单写连接', link: 'journal/ordering' },
+      { en: 'A queue for slow tools', zh: '长命令不堵住新会话', link: 'journal/slots' },
+      { en: 'Recovering without repeating', zh: '未知结果如何恢复', link: 'journal/recovery' },
+      { en: 'Which project owns this?', zh: '先读项目，再分派', link: 'journal/routing' },
+      { en: 'A lost reply', zh: '断线后，这条消息发出去了吗？', link: 'journal/submission' },
+      { en: 'Keeping fresh input intact', zh: '摘要不能吞掉新附件', link: 'journal/context' },
+      { en: 'What to remember', zh: '记忆要经得起复核', link: 'journal/memory' },
     ],
   },
   {
-    en: 'Project reference',
-    zh: '项目参考',
+    en: 'Further reading', zh: '深入阅读',
     items: [
-      { en: 'Feature index', zh: '功能索引', link: 'reference/features' },
-      { en: 'Glossary', zh: '术语表', link: 'reference/glossary' },
-      { en: 'Benchmarks', zh: '性能基准', link: 'benchmarks/' },
-      { en: 'Roadmap', zh: '路线图', link: 'roadmap' },
-    ],
-  },
-]
-
-const protocol: Group[] = [
-  {
-    en: 'Gateway protocol',
-    zh: '网关协议',
-    items: [
-      { en: 'Gateway protocol', zh: '网关协议', link: 'integrate/protocol' },
-      { en: 'Writing a client', zh: '写一个客户端', link: 'integrate/client' },
-      { en: 'Protocol type index', zh: '协议类型索引', link: 'integrate/protocol-types' },
-    ],
-  },
-  {
-    en: 'Protocol methods',
-    zh: '协议方法',
-    items: [
-      { en: 'Sessions', zh: '会话', link: 'integrate/protocol/threads' },
-      { en: 'Turns and items', zh: '一轮与条目', link: 'integrate/protocol/turns' },
-      { en: 'Approvals and questions', zh: '审批与提问', link: 'integrate/protocol/approvals' },
-      { en: 'Permissions', zh: '权限', link: 'integrate/protocol/permissions' },
-      { en: 'Workspaces and environments', zh: '工作区与执行环境', link: 'integrate/protocol/workspaces' },
-      { en: 'Models, tools and MCP', zh: '模型、工具与 MCP', link: 'integrate/protocol/models-tools' },
-      { en: 'Users and presence', zh: '身份与在场时间', link: 'integrate/protocol/users-presence' },
-      { en: 'Devices and client tools', zh: '设备与客户端工具', link: 'integrate/protocol/devices' },
-      { en: 'Scheduled tasks', zh: '定时任务', link: 'integrate/protocol/cron' },
-      { en: 'Memory', zh: '记忆', link: 'integrate/protocol/memory' },
-      { en: 'Search', zh: '搜索', link: 'integrate/protocol/search' },
-      { en: 'Settings', zh: '设置', link: 'integrate/protocol/settings' },
-      { en: 'Todos', zh: '待办', link: 'integrate/protocol/todos' },
-      { en: 'Usage', zh: '用量', link: 'integrate/protocol/usage' },
+      { en: 'Why pool agents?', zh: '为什么要池化 Agent', link: 'intro/why' },
+      { en: 'Experiments and data', zh: '实验与原始数据', link: 'benchmarks/' },
+      { en: 'Implementation notes', zh: '实现笔记索引', link: 'journal/library' },
+      { en: 'Essays', zh: '产品随笔', link: 'articles/' },
+      { en: 'Open questions', zh: '后续探索', link: 'roadmap' },
     ],
   },
 ]
-
+const handbook: Group[] = [
+  {
+    en: 'Run Ollupi', zh: '运行 Ollupi',
+    items: [
+      { en: 'Handbook', zh: '手册目录', link: 'app/' },
+      { en: 'Multi-user lab', zh: '无密钥跑多用户实验', link: 'app/experiment' },
+      { en: 'Embed in Go', zh: '嵌入 Go 服务', link: 'integrate/embed' },
+      { en: 'Standalone service', zh: '独立部署', link: 'operate/server' },
+      { en: 'Desktop and iOS', zh: '应用案例 · Desktop 与 iOS', link: 'app/clients' },
+    ],
+  },
+  {
+    en: 'Try Desktop', zh: '体验 Desktop',
+    items: [
+      { en: 'Desktop walkthrough', zh: '第一次用 Desktop', link: 'app/desktop' },
+      { en: 'Install and connect a model', zh: '安装并选好模型', link: 'app/install' },
+      { en: 'Check a delivery promise', zh: '实战 · 核对交付承诺', link: 'app/review' },
+      { en: 'Approvals', zh: '什么操作要先问我', link: 'app/permissions' },
+    ],
+  },
+  {
+    en: 'Everyday tasks', zh: '日常使用',
+    items: [
+      { en: 'Workspaces and conversations', zh: '文件在哪，如何接着做', link: 'app/sessions' },
+      { en: 'Delegate with Super Agent', zh: '把工作分给几个项目', link: 'app/delegate' },
+      { en: 'Schedules and memory', zh: '让它定期复查、记住偏好', link: 'app/automation' },
+      { en: 'Files, browser and terminal', zh: '检查文件、浏览器和终端', link: 'app/panels' },
+      { en: 'Skills and tools', zh: '技能与外部工具', link: 'app/capabilities' },
+    ],
+  },
+  {
+    en: 'Settings and help', zh: '设置与帮助',
+    items: [
+      { en: 'Where work runs', zh: '关掉窗口后还会工作吗', link: 'intro/overview' },
+      { en: 'Settings and backups', zh: '配置和备份', link: 'app/config' },
+      { en: 'Troubleshooting', zh: '遇到问题', link: 'app/troubleshooting' },
+      { en: 'Task index', zh: '按问题查手册', link: 'reference/features' },
+    ],
+  },
+]
+const runtime: Group[] = [
+  { en: 'Runtime design', zh: '运行时设计', items: [
+    { en: 'Why pool agents?', zh: '为什么要池化 Agent', link: 'intro/why' },
+    { en: 'Architecture', zh: '引擎架构', link: 'engine/architecture' },
+    { en: 'Execution model', zh: '执行与调度', link: 'engine/execution' },
+    { en: 'Persistence', zh: '日志与恢复', link: 'engine/persistence' },
+    { en: 'Shards and leases', zh: '分片与租约', link: 'engine/sharding' },
+    { en: 'Sandbox', zh: '沙箱边界', link: 'engine/sandbox' },
+  ] },
+  { en: 'Evaluate', zh: '评估与验证', items: [
+    { en: 'Benchmarks', zh: '性能基准', link: 'benchmarks/' },
+    { en: 'Sizing', zh: '容量与限流', link: 'integrate/capacity' },
+    { en: 'Run the experiment', zh: '亲自跑一次', link: 'app/experiment' },
+    { en: 'Engineering journal', zh: '开发手记', link: 'journal/' },
+  ] },
+]
 const sections: Record<string, Group[]> = {
-  intro: about,
-  app: [
-    {
-      en: 'Desktop app guide',
-      zh: '桌面端使用手册',
-      items: [
-        { en: 'Install and get started', zh: '安装与上手', link: 'app/install' },
-        { en: 'Workspaces and sessions', zh: '工作区与会话', link: 'app/sessions' },
-        { en: 'Approvals and permissions', zh: '审批与权限', link: 'app/permissions' },
-        { en: 'Browser, files, terminal', zh: '浏览器、文件、环境与终端', link: 'app/panels' },
-        { en: 'Skills, MCP and tools', zh: '技能、MCP 与工具', link: 'app/capabilities' },
-        { en: 'Scheduled tasks and memory', zh: '定时任务与记忆', link: 'app/automation' },
-        { en: 'Configuration and data', zh: '配置与数据', link: 'app/config' },
-        { en: 'Troubleshooting', zh: '常见问题', link: 'app/troubleshooting' },
-      ],
-    },
-  ],
+  app: handbook, journal, operate: handbook, benchmarks: runtime,
   integrate: [
-    {
-      en: 'Integrate with Go',
-      zh: 'Go 服务集成',
-      items: [
-        { en: 'Embed the engine', zh: '把引擎嵌进服务', link: 'integrate/embed' },
-        { en: 'Extension points', zh: '扩展点', link: 'integrate/extend' },
-        { en: 'Config reference', zh: '配置参考', link: 'integrate/config' },
-      ],
-    },
-    {
-      en: 'Deploy and operate',
-      zh: '部署与运维',
-      items: [
-        { en: 'Sandboxes and shards', zh: '部署沙箱与分片', link: 'integrate/deploy' },
-        { en: 'Capacity and rate limits', zh: '容量规划与限流', link: 'integrate/capacity' },
-        { en: 'Operations', zh: '运维', link: 'integrate/operations' },
-      ],
-    },
+    { en: 'Host notes', zh: '宿主与部署笔记', items: [
+      { en: 'Handbook', zh: '返回手册', link: 'app/' },
+      { en: 'Host', zh: 'Go 宿主', link: 'integrate/embed' },
+      { en: 'Extension points', zh: '扩展点', link: 'integrate/extend' },
+      { en: 'Configuration', zh: '配置参考', link: 'integrate/config' },
+      { en: 'Shards', zh: '多分片部署', link: 'integrate/deploy' },
+      { en: 'Capacity', zh: '容量与限流', link: 'integrate/capacity' },
+      { en: 'Operations', zh: '运维', link: 'integrate/operations' },
+    ] },
   ],
   engine: [
     {
@@ -164,13 +165,7 @@ const sections: Record<string, Group[]> = {
         { en: 'Built-in browser', zh: '内置浏览器', link: 'desktop/browser' },
       ],
     },
-    {
-      en: 'Release',
-      zh: '发布',
-      items: [
-        { en: 'Build and release', zh: '构建与发布', link: 'desktop/release' },
-      ],
-    },
+
   ],
   articles: [
     {
@@ -183,56 +178,37 @@ const sections: Record<string, Group[]> = {
       ],
     },
   ],
-  reference: about,
-}
-
-// Pages outside a section folder that show a section's sidebar.
-const shared: Record<string, Group[]> = {
-  'benchmarks/': about,
-  roadmap: about,
-  'integrate/protocol': protocol,
-  'integrate/client': protocol,
+  intro: runtime, reference: journal,
 }
 
 function sidebar(lang: 'en' | 'zh'): DefaultTheme.SidebarMulti {
-  const prefix = lang === 'en' ? '/' : '/zh/'
-  const build = (groups: Group[]) =>
-    groups.map((group) => ({
-      text: group[lang],
-      items: group.items.map((item) => ({ text: item[lang], link: prefix + item.link })),
-    }))
-  const result: DefaultTheme.SidebarMulti = {}
-  // VitePress matches equal-depth prefixes in insertion order (e.g. /integrate/client and /integrate/).
-  for (const [path, groups] of Object.entries(shared)) result[prefix + path] = build(groups)
-  for (const [section, groups] of Object.entries(sections)) result[prefix + section + '/'] = build(groups)
+  const p = lang === 'en' ? '/' : '/zh/'
+  const groups = (items: Group[]) => items.map(group => ({
+    text: group[lang], items: group.items.map(item => ({ text: item[lang], link: p + item.link })),
+  }))
+  const result: DefaultTheme.SidebarMulti = {
+    [p + 'reference/features']: groups(handbook),
+    [p + 'intro/overview']: groups(handbook),
+    [p + 'roadmap']: groups(journal),
+  }
+  for (const [path, list] of Object.entries(sections)) {
+    const back = path === 'engine' ? [{ en: 'Design', zh: '设计与测量', items: [runtime[0].items[0], runtime[1].items[0]] }]
+      : ['desktop', 'articles'].includes(path)
+      ? [{ en: 'Journal', zh: '开发手记', items: [journal[0].items[0], journal[1].items[2]] }]
+      : []
+    result[p + path + '/'] = groups([...back, ...list])
+  }
   return result
 }
 
 function nav(lang: 'en' | 'zh'): DefaultTheme.NavItem[] {
   const p = lang === 'en' ? '/' : '/zh/'
-  const t = (en: string, zh: string) => (lang === 'en' ? en : zh)
+  const zh = lang === 'zh'
   return [
-    { text: t('About', '了解'), link: p + 'intro/overview', activeMatch: `^${p}(intro/|benchmarks/|reference/|roadmap$)` },
-    { text: t('Desktop app', '使用桌面端'), link: p + 'app/install', activeMatch: `^${p}app/` },
-    {
-      text: t('Develop & deploy', '开发与部署'),
-      activeMatch: `^${p}integrate/`,
-      items: [
-        { text: t('Deploy a server', '部署服务'), link: p + 'integrate/deploy' },
-        { text: t('Embed in Go', '嵌入 Go 服务'), link: p + 'integrate/embed' },
-        { text: t('Build a client', '编写客户端'), link: p + 'integrate/client' },
-        { text: t('Gateway protocol', '网关协议'), link: p + 'integrate/protocol' },
-      ],
-    },
-    {
-      text: t('Internals', '原理'),
-      activeMatch: `^${p}(engine|desktop)/`,
-      items: [
-        { text: t('Engine design', '引擎设计'), link: p + 'engine/architecture' },
-        { text: t('Desktop app design', '桌面端设计'), link: p + 'desktop/architecture' },
-      ],
-    },
-    { text: t('Articles', '文章'), link: p + 'articles/', activeMatch: `^${p}articles/` },
+    { text: zh ? '运行时设计' : 'Runtime', link: p + 'intro/why', activeMatch: `^${p}(intro/(why|concepts)|engine/)` },
+    { text: zh ? '性能基准' : 'Benchmarks', link: p + 'benchmarks/' },
+    { text: zh ? '使用手册' : 'Handbook', link: p + 'app/', activeMatch: `^${p}(app/|operate/|intro/overview|reference/features|integrate/)` },
+    { text: zh ? '开发手记' : 'Engineering journal', link: p + 'journal/', activeMatch: `^${p}(journal/|desktop/|reference/glossary|articles/|roadmap)` },
   ]
 }
 
@@ -305,8 +281,9 @@ export default defineConfig({
     for (const lang of ['en', 'zh']) {
       const prefix = lang === 'en' ? '' : 'zh/'
       const redirects: Record<string, string> = {
-        'desktop/brand': 'https://github.com/0xfakeSpike/ollupi-desktop/tree/v0.8.23/assets/brand',
-        'desktop/design': 'https://github.com/0xfakeSpike/ollupi-desktop/blob/v0.8.23/packages/ui/DESIGN.md',
+        'desktop/release': 'https://github.com/0xfakeSpike/ollupi-desktop/blob/main/docs/releases.md',
+        'desktop/brand': 'https://github.com/0xfakeSpike/ollupi-desktop/tree/v0.8.52/assets/brand',
+        'desktop/design': 'https://github.com/0xfakeSpike/ollupi-desktop/blob/v0.8.52/packages/ui/DESIGN.md',
         'reference/history': archive + lang + '/reference/history.md',
         'reference/decisions': archive + lang + '/reference/decisions.md',
         'benchmarks/plan': base + prefix + 'roadmap#benchmark-plan',
@@ -325,7 +302,7 @@ export default defineConfig({
       lang: 'en',
       label: 'English',
       description:
-        'A Go agent runtime for cloud providers serving massively concurrent personal agents, and the macOS app built on it.',
+        'A Go runtime for large-scale cloud agent services. Durable conversations, bounded execution pools and shard recovery.',
       themeConfig: {
         nav: nav('en'),
         sidebar: sidebar('en'),
@@ -334,7 +311,7 @@ export default defineConfig({
     zh: {
       lang: 'zh-CN',
       label: '简体中文',
-      description: '面向大规模个人 agent 服务的 Go 框架，以及基于它的 macOS 桌面端。',
+      description: '面向大规模云端 Agent 服务的 Go 运行时。会话持久化、执行资源池化、按用户限流与分片恢复。',
       themeConfig: {
         nav: nav('zh'),
         sidebar: sidebar('zh'),

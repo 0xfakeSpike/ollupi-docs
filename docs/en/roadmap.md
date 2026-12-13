@@ -6,17 +6,11 @@ These are planned changes and the criteria for completing them.
 
 Extend the [single-machine measurements](/benchmarks/) with read-pool and write-queue timing, prefilled long histories, shards on separate machines, a real-provider sample and repeated runs. Publish the workload, machine configuration and results for each experiment.
 
-## 2. Self-improvement from execution traces (RSI)
+## 2. Learning from traces (RSI)
 
-The engine appends every step to the session's log before it runs: model output, reasoning, tool calls, approvals, questions and answers, subagent reports, token use. Today that log is used to carry on after a crash, for the timeline in the interface, for extracting long-term memory and for usage statistics. The next step is to use it to evaluate the agent and then, in turn, to improve the agent, forming a recursive improvement loop.
+The experimental `ollupi-rsi` CLI supports labeling, task generation, replay and paired comparisons. Snapshots record the Git commit and clean flag, omitting dirty file contents. Applying a lesson to memory is explicit. See the [experimental design](https://github.com/0xfakeSpike/ollupi/blob/main/docs/rsi.md).
 
-The plan has three stages, each usable on its own:
-
-1. **Traces as data.** Export runs in a stable, documented format, redacted before export, so programs outside the engine can read them.
-2. **Evaluation.** Replay or re-run recorded tasks with a changed prompt, skill set, memory or model, and score the outcome. A change that scores worse does not ship. `eval/` can already compare two versions on Terminal-Bench tasks, but those are public tasks; it cannot yet re-run tasks recorded from real use.
-3. **Improvement loop.** Let the agent propose changes to its own prompt, skills and memory from its own traces, and accept only those that pass stage 2.
-
-Done when, for each stage: (1) exported traces can be imported back unchanged; (2) one evaluation run tells two prompt versions apart on real tasks recorded in the desktop app; (3) at least one change proposed by the agent itself is accepted, with its before-and-after scores published.
+Remaining milestones include a redacted round-trip format, reproducible before/after scores on real tasks and skill proposals. Desktop does not automatically update skills from this experiment.
 
 ## 3. Reliability evidence from real use
 

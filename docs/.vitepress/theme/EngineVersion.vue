@@ -6,7 +6,7 @@ import { computed } from 'vue'
 import { useData } from 'vitepress'
 import engine from '../engine.json'
 
-type Drift = { verified: string; latest: string | null; protocolChanged: boolean; commits: string[] }
+type Drift = { desktopVersion: string; verified: string; latest: string | null; protocolChanged: boolean; commits: string[] }
 
 // drift.json is not committed; without it the page only names its version.
 const found = import.meta.glob<Drift>('../drift.json', { eager: true, import: 'default' })
@@ -18,30 +18,23 @@ const repository = 'https://github.com/0xfakeSpike/ollupi'
 const zh = computed(() => page.value.relativePath.startsWith('zh/'))
 // The same page in either language.
 const file = computed(() => page.value.relativePath.replace(/^zh\//, ''))
-const shown = computed(() =>
-  file.value.startsWith('engine/') ||
-  file.value.startsWith('benchmarks/') ||
-  file.value.startsWith('integrate/') ||
-  file.value === 'intro/concepts.md',
-)
-const behind = computed(() => !!drift?.latest && drift.latest !== engine.version)
-const protocolPage = computed(() => file.value === 'integrate/protocol.md')
-const tree = `${repository}/tree/${engine.version}`
-const compare = computed(() => `${repository}/compare/${engine.version}...${drift?.latest}`)
+const desktop = computed(() => /^(app|desktop)\//.test(file.value))
+const shown = computed(() => /^(engine|desktop|integrate|operate)\//.test(file.value) ||
+  file.value === 'intro/concepts.md' || (desktop.value && !!drift && drift.desktopVersion !== engine.desktop))
+const behind = computed(() => drift?.latest && drift.latest !== engine.version)
+const desktopBehind = computed(() => desktop.value && drift?.desktopVersion && drift.desktopVersion !== engine.desktop)
+const changed = computed(() => drift?.protocolChanged && file.value.startsWith('integrate/'))
 </script>
 
 <template>
-  <div v-if="shown" class="engine-version" :class="{ behind: behind || (protocolPage && drift?.protocolChanged) }">
-    <template v-if="zh">
-      <span>本页按引擎 <a :href="tree">{{ engine.version }}</a> 核对。</span>
-      <span v-if="behind">引擎已发布到 {{ drift!.latest }}，之后的 <a :href="compare">{{ drift!.commits.length }} 个提交</a>可能还没写进来。</span>
-      <span v-if="protocolPage && drift?.protocolChanged">引擎的协议契约（protocol.schema.json）已经变了，本页可能和它不一致。</span>
+  <div v-if="shown" class="engine-version" :class="{ behind: behind || desktopBehind || changed }">
+    <template v-if="desktop">
+      <a :href="`${repository}-desktop/tree/${engine.desktop}`">Desktop {{ engine.desktop }}</a> ·
     </template>
-    <template v-else>
-      <span>Checked against engine <a :href="tree">{{ engine.version }}</a>.</span>
-      <span v-if="behind">The engine has since released {{ drift!.latest }}; the <a :href="compare">{{ drift!.commits.length }} commits</a> after it may not be covered yet.</span>
-      <span v-if="protocolPage && drift?.protocolChanged">The engine's protocol contract (protocol.schema.json) has changed; this page may not match it.</span>
-    </template>
+    <a :href="`${repository}/tree/${engine.version}`">{{ zh ? '引擎' : 'Engine' }} {{ engine.version }}</a>
+    <span v-if="desktopBehind"> · {{ zh ? '当前 Desktop' : 'Current Desktop' }} {{ drift?.desktopVersion }}</span>
+    <span v-if="behind"> · {{ zh ? '当前引擎' : 'Current engine' }} {{ drift?.latest }}</span>
+    <span v-if="changed"> · {{ zh ? '协议已变更，请核对 schema' : 'Protocol changed. Check the schema.' }}</span>
   </div>
 </template>
 

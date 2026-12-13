@@ -7,7 +7,7 @@
 - **轨迹是先写日志再执行的副产品。** 模型的回答和其中每个工具调用在一次提交里写下，调用这时已经过权限判定；执行前追加 `ToolStarted`，结果回来追加 `ToolResult`；要审批的调用，只有日志里有了 `Decided`，`conversation.Check` 才放行 `ToolStarted`。没写进日志的一步不会执行，所以不会漏记。见[先落库再执行](/zh/engine/persistence#先落库再执行)。
 - **记录写下后不再修改。** `entries` 表只插入，不更新；审批依据的参数和执行计划就是 `ToolCall` 记下的那份。见[审批流程](/zh/engine/permissions#审批流程)。
 - **界面看到的就是日志。** `turn/changed`、`item/changed` 来自提交后 feed 上的事件，带的是折叠后的那一行。例外是流式增量，见[没有记录的](#没有记录的)。
-- **内容只在库里存一份，而且存原文。** 消息、参数和输出只在会话日志里；脱敏只发生在发给模型的那一刻，回答还原后才写进日志。见[脱敏](/zh/engine/redaction)。
+- **模型输入另有记录。** `prompt_calls` 记录会话、轮次、模型、时间和各段引用。`prompt_segments` 在会话内按哈希复用系统提示、消息和工具定义。它们与日志一样可能含敏感内容。
 
 代价：每一步都要写库；同一件事在 `entries` 里有一份记录，在 `turns`、`items`、`responses` 里还有一份投影；投影按 ID 原地更新，逐条的时间只留在 `entries` 里，协议读不到；轨迹没有独立于会话的保存期限，也没有稳定的导出格式。
 
@@ -77,7 +77,7 @@
 
 `usage` 是四个 token 数（`inputTokens`、`cachedInputTokens`、`cacheWriteInputTokens`、`outputTokens`）；`contextStats` 是这次请求的组成：模型显示名 `model`、部署目录连接 `connection`、`budgetTokens`、`compactAtTokens`、`systemTokens`、`messagesTokens`、`memoryTokens`、`toolsTokens`、`estimatedTokens`、`calibratedTokens`，以及 `globalMemory`、`localMemory` 各自的 token 数和记忆 ID。同一条记录还存服务商原生格式的回答（Anthropic、Gemini 原生接口），原样回放给同类服务商，思考的签名才有效，不发给客户端，见[模型接入](/zh/engine/models)；压缩的回答带标记，不算进这一轮的模型调用数。
 
-这些 token 数也进派生表 `usage`：`usage.Recorder` 订阅 feed，从 `modelResponded` 记录补出，一条回复一行，行 ID 是 `<thread>:<seq>`，`source` 取 `response` 或 `compaction`。写日志的路径不碰这张表，所以刚结束的一轮可能晚一点才出现在 `usage/query` 里；记录器用 `MissingUsage` 每批 256 条扫描缺失的行，线程出错后隔 30 秒再试。行从不删除。表结构与查询见[用量](/zh/integrate/protocol/usage)。
+这些 token 数也进派生表 `usage`：`usage.Recorder` 订阅 feed，从 `modelResponded` 记录补出，一条回复一行，行 ID 是 `<thread>:<seq>`，`source` 取 `response` 或 `compaction`。写日志的路径不碰这张表，所以刚结束的一轮可能晚一点才出现在 `usage/query` 里；记录器用 `MissingUsage` 每批 256 条扫描缺失的行，线程出错后隔 30 秒再试。行从不删除。表结构与查询见[用量](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)。
 
 ### 轮次
 
@@ -86,20 +86,22 @@
 ### 没有记录的
 
 - **流式增量。** 正文和思考统一用 `item/delta` 通知，`type` 是 `agentMessage` 或 `reasoning`，`offset` 是这段增量在最终文本中的 UTF-16 码元位置（与 JavaScript `string.length` 一致）。完整文本在回答结束时一次写下。调用出错时只追加 `ModelFailed`，已推出的文本不在库里；进程中退出时这次调用什么也没留下。调用进行中用户插话时，这一批回答整批不写（工具调用也不写），下一步带着新消息重新调模型。
-- **发给模型的请求本身。** 系统提示词和工具列表每一步重新算，不落库，`contextStats` 只留 token 数；脱敏后的消息也不落库。库里的记录能重建对话内容，但不能逐字还原某一次请求。
+- **网络请求原始字节。** 模型输入分段记录不包含完整 HTTP 交换，不能从中还原服务商内部处理。
 - **协议读得到的状态变迁。** `entries` 表只写不读，`store.Reader` 和协议都只读折叠后的投影，所以调用何时开始执行（`ToolStarted`）只能直接查表。
 - **槽位。** 会话什么时候拿到、放出槽位不写进日志，排队和运行的时间从轨迹里分不开。
 - **记忆提取的调用。** 后台提取不属于任何轮次，不写记录，也不留用量，`memory_state` 只记最近一次成功、失败和跳过，见[记忆](/zh/engine/memory#失败重试和跳过)。
 
 ### 脱敏前后各存在哪里
 
-原值只在日志记录和投影里。占位符版本只在发出的请求和回答里，原生回答保存服务商的原始回答。对照只在 `redact.Redactor` 的内存里，每步新建一个；HMAC 密钥是用户设置里的 `RedactionKey`，`settings/read` 不返回。细节见[脱敏](/zh/engine/redaction#替换的时机和位置)。
+日志和投影可以含原值，模型调用分段也需要保护。不要把数据库或未经检查的会话导出作为公开诊断包。见[脱敏](/zh/engine/redaction)。
 
 ## 怎样读回
 
+定位停滞时，`find_conversations` 按工作区找会话，`read_conversation_trace` 默认看最近一轮的 20 条，最多 50 轮、200 条。输出有截断，需完整内容时回到原会话。
+
 | 途径 | 读到什么 |
 |---|---|
-| `thread/read`、`thread/resume` | 会话行、一页条目、它们所属的轮次和没结束的轮次、`hasMore`、读取时的 `seq`。条目从新到旧取，按 `seq` 升序返回，`limit` 默认 100、最大 500，用 `beforeSeq` 往前翻；一页超过 4 MiB 时从旧的一端截断；不带原生回答。参数见[协议](/zh/integrate/protocol/threads) |
+| `thread/read`、`thread/resume` | 会话行、一页条目、它们所属的轮次和没结束的轮次、`hasMore`、读取时的 `seq`。条目从新到旧取，按 `seq` 升序返回，`limit` 默认 100、最大 500，用 `beforeSeq` 往前翻；一页超过 4 MiB 时从旧的一端截断；不带原生回答。参数见[协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go) |
 | `turn/changed`、`item/changed`、`item/delta` | 提交后变了的轮次和条目带提交的 `seq`；`item/delta` 是不落库的临时流。事件不缓存，断线期间的要重读 |
 | feed 和 `store.Reader` | 宿主可以 `Feed.Subscribe` 一个用户的事件，或在 `store.Read` 里调 `View`、`Page`、`Thread` |
 | `read_tool_output` | 模型用的工具：按条目 ID 和字符偏移读回被截短的输出或子 agent 报告，只读本会话，见[工具系统](/zh/engine/tools#输出交给模型) |
@@ -114,7 +116,7 @@
 - **重启恢复。** 运行接手会话时按日志决定怎么处理：`pending` 的调用照常执行，已开始未结束的记为被切断。见[执行模型](/zh/engine/execution#定时任务与重启)。
 - **继续运行与界面。** 每一步都从日志读出下一步做什么，再从投影组装提示词；桌面端的会话页就是条目按 `seq` 排出来的，重连时用 `thread/resume` 重读。
 - **长期记忆。** 提取读已结束轮次里的条目，带上轮次的结束状态，每条记忆的来源指回这些条目。见[记忆](/zh/engine/memory#取证据)。
-- **评测与自我改进。** `eval -out` 留下每次试验的轨迹供 `eval/trace.py` 查看；按稳定格式导出、用来回放或重跑任务、让 agent 根据自己的轨迹改进，这些还没做，见[路线图](/zh/roadmap)。
+- **评测与自我改进。** `turn_snapshots` 保存提交与干净状态，独立实验工具 `ollupi-rsi` 可回放和比较候选经验。未提交内容无法从提交标识恢复，见[路线图](/zh/roadmap)。
 
 ## 边界与已知问题
 

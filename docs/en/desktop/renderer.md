@@ -1,5 +1,7 @@
 # Renderer
 
+The renderer retains loaded timelines on disconnect and refreshes stale pages on reconnect. It transfers draft tabs to a fresh UUID before submitting the first message. On close or timeout, `submit` retries once against the same backend with a matching contract. See [Lost replies](/journal/submission). The attachment cache has a 64 MiB budget.
+
 The renderer is the React 19 interface, running in a sandbox. It mirrors the engine's state locally and draws the mirror. Server state comes from the gateway into per-domain Zustand stores; pure logic lives in `@ollupi/core`, and components only read stores.
 
 The draft screen chooses a workspace and environment before it creates a conversation. A repository workspace remains selected when the environment changes: `useCheckoutRoot` resolves that repository's checkout in the chosen environment. With no project selected, the draft uses the environment's scratch workspace. Only a fixed-folder workspace is tied to one environment and is left when another is chosen. A created conversation keeps its environment.

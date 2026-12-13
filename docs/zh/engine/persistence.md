@@ -119,9 +119,9 @@
 
 ## 用量与待办
 
-**`usage`** 每行来自一条 `modelResponded`，由 `usage.Recorder` 在后台补，写日志的路径不写它。`Recorder` 用 `SubscribeAll` 听 feed，只对含 `ModelResponded` 的提交记下会话，一次最多 256 个，满了置 `stale`、下一轮全库扫；`MissingUsage` 用 `LEFT JOIN usage` 找还没有行的条目，每次 256 条；`PutUsage` 是 `INSERT … ON CONFLICT(id) DO NOTHING`；写失败把会话放回队列、30 秒后重试。`source` 是 `response` 或 `compaction`。行从不删除，删会话后仍在并计入总量。`usage/query` 可按天（带 `OffsetMinutes`）、工作区、provider、provider/model connection 或模型汇总四个 token 列，见[用量协议](/zh/integrate/protocol/usage)。
+**`usage`** 每行来自一条 `modelResponded`，由 `usage.Recorder` 在后台补，写日志的路径不写它。`Recorder` 用 `SubscribeAll` 听 feed，只对含 `ModelResponded` 的提交记下会话，一次最多 256 个，满了置 `stale`、下一轮全库扫；`MissingUsage` 用 `LEFT JOIN usage` 找还没有行的条目，每次 256 条；`PutUsage` 是 `INSERT … ON CONFLICT(id) DO NOTHING`；写失败把会话放回队列、30 秒后重试。`source` 是 `response` 或 `compaction`。行从不删除，删会话后仍在并计入总量。`usage/query` 可按天（带 `OffsetMinutes`）、工作区、provider、provider/model connection 或模型汇总四个 token 列，见[用量协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)。
 
-**`todos`** 的 `AddTodo` 取该用户最大 id 加一；标题最多 200 字、备注 2000、结果 500，校验失败包 `app.ErrInvalidTodo`。进入 `done` 或 `dropped` 写 `ended_at`，离开时清空；关联会话把 `workspace_id` 设成该会话的工作区，不改状态。协议有 `todo/list`、`todo/add`、`todo/update`，通知 `todo/changed`，列表按 `ended_at IS NULL DESC, ended_at DESC, id` 排序、未结束的在前；四个状态见[待办协议](/zh/integrate/protocol/todos)，它在中枢里怎么用见[中枢](/zh/engine/hub)。
+**`todos`** 的 `AddTodo` 取该用户最大 id 加一；标题最多 200 字、备注 2000、结果 500，校验失败包 `app.ErrInvalidTodo`。进入 `done` 或 `dropped` 写 `ended_at`，离开时清空；关联会话把 `workspace_id` 设成该会话的工作区，不改状态。协议有 `todo/list`、`todo/add`、`todo/update`，通知 `todo/changed`，列表按 `ended_at IS NULL DESC, ended_at DESC, id` 排序、未结束的在前；四个状态见[待办协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)，它在中枢里怎么用见[中枢](/zh/engine/hub)。
 
 ## Migration
 

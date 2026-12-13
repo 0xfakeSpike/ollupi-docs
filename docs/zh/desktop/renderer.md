@@ -1,5 +1,7 @@
 # 渲染进程
 
+断线后保留已读时间线，重连后重新读取可能过期的页。`domains/conversation.ts` 的 `submit` 只在连接关闭或请求超时后尝试恢复一次，要求仍为同一后端且协议摘要一致。首条消息使用会话 UUID，后续消息和插话带独立请求键。[断线恢复](/zh/journal/submission)。附件缓存预算为 64 MiB，见 `domains/attachments.ts`。
+
 React 19 写的界面，运行在沙箱里。它把引擎的状态镜像到本地，再把镜像画出来：服务器状态都来自网关，按领域分成若干 Zustand store；纯逻辑放在 `@ollupi/core`，组件只读 store。
 
 ## 屏幕和路由
@@ -41,13 +43,13 @@ React 19 写的界面，运行在沙箱里。它把引擎的状态镜像到本�
 - 后端每换一次状态 `epoch` 加一，旧循环看到就退出——重启后地址和令牌都换了。
 - `ready` 就进 connect 循环：连接、`initialize`、比较 `protocolSha256`、各域 `bind` 后依次 `sync`，最后置 `connected`。
 - 失败后退避 `min(5000, 250 * 2^attempt)` 毫秒。
-- `watchClose` 在同步之后才挂：同步中途断开由它重试。此时再开一个循环，两条连接会在网关互相顶替（网关每个用户只留一条）。
+- `watchClose` 在同步之后才挂：同步中途断开由它重试。此时再开一个循环，两条连接会在网关互相顶替（默认每用户最多四条连接）。
 
 断开后 `requests` 清空，新连接初始化时网关重发全部待处理请求。
 
 ## 协议类型
 
-`packages/protocol/scripts/generate.mjs` 从 ollupi 的 `gateway/protocol.schema.json` 生成全部类型：`types.ts`、方法名与通知名（`messages.ts`，含 `PROTOCOL_SHA256`）、内置工具的 ajv 校验器（`tools.validate.js`，提前编译成普通 JS，因为 CSP 禁止 eval）和类型守卫（`tools.ts`）。契约与网关分发给客户端的是同一张表，见 [协议](/zh/integrate/protocol)；`pnpm protocol:generate` 写入，`pnpm protocol:check` 在过期时失败。
+`packages/protocol/scripts/generate.mjs` 从 ollupi 的 `gateway/protocol.schema.json` 生成全部类型：`types.ts`、方法名与通知名（`messages.ts`，含 `PROTOCOL_SHA256`）、内置工具的 ajv 校验器（`tools.validate.js`，提前编译成普通 JS，因为 CSP 禁止 eval）和类型守卫（`tools.ts`）。契约与网关分发给客户端的是同一张表，见 [协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)；`pnpm protocol:generate` 写入，`pnpm protocol:check` 在过期时失败。
 
 三道检查守着类型和实际流量：测试时 `contract.test.ts` 拿录下的 `fixtures/session.json` 校验两个方向；开发构建（`gateway/contract.ts`）用 `Inspector` 校验每条消息，不符就弹 toast，生产包不带；每次连接比较 `initialize` 的 `protocolSha256` 与 `PROTOCOL_SHA256`，不同就挂横幅。
 
@@ -89,7 +91,7 @@ React 19 写的界面，运行在沙箱里。它把引擎的状态镜像到本�
 
 空闲时 Enter 和 ⌥Enter 都是 `turn/start`；运行中 Enter 是 `turn/steer`（插话），⌥Enter 是 `turn/start`（排队）；插话输给轮次结束时（`noActiveTurn`、`turnMismatch`）改发 `turn/start`。
 
-输入法组合期间的 Enter 不发送，Shift+Enter 换行。草稿页的顺序是 `thread/start`、把草稿的浏览器标签页交给这个会话、跳转、再发第一轮。`titleFromMessage` 取第一条非空行，空白折叠，最多 60 字符，没有文字时用第一个附件的文件名。
+输入法组合期间的 Enter 不发送，Shift+Enter 换行。草稿页先生成 UUID 并移交浏览器标签，再用一次 `thread/start` 提交 `firstMessage` 和审批策略，成功后打开会话。`titleFromMessage` 取第一条非空行，空白折叠，最多 60 字符，没有文字时用第一个附件的文件名。
 
 ## 滚动
 
@@ -131,7 +133,7 @@ React 19 写的界面，运行在沙箱里。它把引擎的状态镜像到本�
 - 每日柱按最忙的一天定高，输入在下、输出在上，最后一天标"今天"；30 天视图每 5 天标一次日期。按工作区、按模型两个列表按用量降序，空 key 表示没记下。
 - 没有记录是空状态；后端没运行是离线提示加重启；查询失败可重试。
 
-字段和错误码见 [用量协议](/zh/integrate/protocol/usage)。
+字段和错误码见 [用量协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)。
 
 ## 语言与本地存储
 

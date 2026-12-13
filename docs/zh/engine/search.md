@@ -61,7 +61,7 @@ Ollupi 有三条互不相干的搜索路径：查自己的会话、消息、定�
 | `cronJobs` | `CronJobRow` | 任务整行，加 `threadTitle`、`workspaceId`、`threadArchived`、`lastTurnId`、`lastRunAt` |
 | `memories` | `MemoryRow` | 记忆整行，含 `topic`、`text`、`kind`、`scope`、`status`、`sources` |
 
-`snippet` 由引擎生成，只围绕**第一个词**：在正文里按 Unicode 小写找到第一个词，取前后各 40 个字符（`snippetRunes`），把空白折叠成单个空格，两端被截断时加 `…`。所以片段一定含第一个词，其余词可能不在其中。高亮不在引擎里，引擎只返回原样的 `snippet`。字段的协议定义见[搜索协议](/zh/integrate/protocol/search)。
+`snippet` 由引擎生成，只围绕**第一个词**：在正文里按 Unicode 小写找到第一个词，取前后各 40 个字符（`snippetRunes`），把空白折叠成单个空格，两端被截断时加 `…`。所以片段一定含第一个词，其余词可能不在其中。高亮不在引擎里，引擎只返回原样的 `snippet`。字段的协议定义见[搜索协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)。
 
 ## 索引与一致性
 

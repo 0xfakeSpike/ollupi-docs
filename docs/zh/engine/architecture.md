@@ -169,7 +169,7 @@ flowchart TD
 6. `wshub.Hub.Serve`：每个用户最多 4 条连接，第五条进来时最旧的一条以 4000 关闭；每 30 秒 ping 一次；连接在打开后 15 到 20 小时之间的随机时刻以 1001 关闭。
 7. `jsonrpc.Conn.Serve` 读消息、逐条处理，同一连接上的请求按顺序执行。
 
-客户端的第一个调用必须是 `initialize`，其他方法在它之前都返回 `notInitialized`。`initialize` 的响应发出之后，连接订阅这个用户在 feed 上的事件（`Feed.Subscribe(user, c.event)`），再把这个用户所有等待处理的审批和提问重新发一遍（`app.Requests`）。所以断线重连不会漏掉请求。连接的各项上限和重连规则见[客户端](/zh/integrate/client)。
+客户端的第一个调用必须是 `initialize`，其他方法在它之前都返回 `notInitialized`。`initialize` 的响应发出之后，连接订阅这个用户在 feed 上的事件（`Feed.Subscribe(user, c.event)`），再把这个用户所有等待处理的审批和提问重新发一遍（`app.Requests`）。所以断线重连不会漏掉请求。连接的各项上限和重连规则见[断线恢复](/zh/journal/submission)。
 
 ### 提交消息
 
@@ -222,7 +222,7 @@ feed 上的事件和发给客户端的消息：
 | `Change` 里等回答的条目 | 服务端请求 `item/tool/requestUserInput` |
 | `Owned` | 通知 `settings/changed`、`workspace/changed`、`environment/changed`、`mcpServer/changed`、`cron/changed`、`memory/changed`、`todo/changed` |
 
-`error` 通知只在客户端对审批或提问的回复没能生效时发出。事件只发给本人：连接订阅的只是自己用户的事件。`thread/read` 返回读取时的 `seq`，客户端据此丢掉不比它新的通知。完整协议见[协议](/zh/integrate/protocol)。
+`error` 通知只在客户端对审批或提问的回复没能生效时发出。事件只发给本人：连接订阅的只是自己用户的事件。`thread/read` 返回读取时的 `seq`，客户端据此丢掉不比它新的通知。完整协议见[协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)。
 
 ## 进程内的主要对象
 

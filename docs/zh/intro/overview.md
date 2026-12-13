@@ -1,25 +1,23 @@
-# 项目概览
+# Ollupi 在哪里工作？
 
-Ollupi 是一个池化调度 agent 的运行时，由三个运行组件组成：Go 引擎/服务端、Desktop 客户端与编排器、独立的 macOS runner。引擎接收任意数量的 agent 会话，在固定上限内调度执行，超出上限的工作排队等待；会话、模型调用和工具调用分别有自己的池和上限。
+Desktop 是建立在 Ollupi 运行时上的 Mac 应用。你可以把一份会议记录交给它，让它核对截止日期，再安排每周复查。决定能否按时拿到结果的，是会话、文件和浏览器各自在哪台机器上。
 
-| 组件 | 职责 |
-|---|---|
-| [ollupi](https://github.com/0xfakeSpike/ollupi) | 引擎。管理会话、调度、持久化和网关，可独立部署或嵌入 Go 服务。 |
-| [ollupi-desktop](https://github.com/0xfakeSpike/ollupi-desktop) | macOS 客户端。连接远程引擎，或在本机分别启动引擎和 Mac runner。浏览器工具在这台 Mac 上执行。 |
-| [ollupi-sandbox-macos](https://github.com/0xfakeSpike/ollupi-sandbox-macos) | Mac 执行服务。经 HTTP 接收引擎的任务，运行配置好的命令，或管理项目检出、文件与终端。 |
+## 选一种用法
 
-文档对应引擎 `v0.35.19`、Desktop `v0.8.23`。引擎通过沙箱提供者连接 Mac runner、Cloudflare 或宿主提供的执行环境。
+| 你希望 | 怎么开始 | 离开之前 |
+|---|---|---|
+| 在自己的 Mac 上处理文件 | [安装 Desktop](/zh/app/install)，使用本地文件夹 | 关窗口即可。保持 Mac 唤醒，别退出应用 |
+| 合上笔记本后仍能跑定时任务 | [部署常驻服务](/zh/operate/server)，让它使用可独立运行的沙箱 | 确认文件在那个环境里，任务无需这台 Mac 的浏览器 |
 
-## 阅读路线
+## 跟着一份周报看数据去向
 
-| 目标 | 入口 |
-|---|---|
-| 使用桌面端 | [桌面端上手](/zh/app/install) |
-| 将引擎嵌入自有服务 | [把引擎嵌进服务](/zh/integrate/embed) |
-| 在 Mac 或远程沙箱执行任务 | [沙箱提供者](/zh/engine/sandbox)、[部署](/zh/integrate/deploy) |
-| 了解系统原理 | [核心概念](/zh/intro/concepts)、[架构总览](/zh/engine/architecture)、[执行模型](/zh/engine/execution) |
-| 查看性能数据 | [性能基准](/zh/benchmarks/) |
-| 开发客户端 | [客户端接入](/zh/integrate/client)、[网关协议](/zh/integrate/protocol) |
-| 查找具体功能 | [功能索引](/zh/reference/features) |
-| 理解池化的取舍 | [为什么使用池化调度](/zh/intro/why) |
-| 了解后续计划 | [路线图](/zh/roadmap) |
+1. **Desktop** 把你的要求和所附文件发给当前连接的 Ollupi。你看到的内置浏览器也在这台 Mac 上。
+2. **服务端** 保存会话、排定时间并调用你配置的模型。模型可能收到消息、文件片段和工具结果。本机启动仍可能向外部模型服务发送内容。
+3. **沙箱** 在会话选定的环境中读取周报材料。两个环境的同名项目可以有不同的内容。直接选本地文件夹时，修改会写回原件。
+4. **你** 可以从目标会话查看结果。遇到审批，任务等你决定。停止一轮不会撤销已经写入的文件或已经发出的请求。
+
+[项目与环境怎么选](/zh/app/sessions) · [怎样限制操作](/zh/app/permissions) · [备份哪些数据](/zh/app/config)
+
+## 为什么可以同时交出很多件事？
+
+等待你回答的会话保留在数据库里，把执行名额让给其他任务。重启后服务从记录中找回可运行的工作。如果一个操作已经开始却没有结果，先检查实际变化，避免重复执行。继续读[池化调度的取舍](/zh/intro/why)、[恢复机制](/zh/engine/persistence)或[实测数据](/zh/benchmarks/)。

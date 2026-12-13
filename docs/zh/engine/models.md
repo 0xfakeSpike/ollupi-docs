@@ -31,7 +31,7 @@ type Client interface {
 | 构造 | `NewOpenAI(baseURL, apiKey, calls, limits)`，空密钥时去掉 `Authorization` 头 | `NewAnthropic(...)` | `NewGemini(...)`，返回 `error`，必须有密钥 |
 | 地址 | 没填时用生产地址 | 没填时用生产地址 | 没填时用 `https://generativelanguage.googleapis.com/` |
 | 系统提示词 | `system` 消息 | 请求的 `system` 块 | `SystemInstruction` |
-| 回答上限 | 不发送 | `max_tokens` 取 `Limits.Answer(InputTokens)` | `MaxOutputTokens` 取同一个值 |
+| 回答上限 | `max_tokens` 取 `Limits.Answer(InputTokens)` | `max_tokens` 取 `Limits.Answer(InputTokens)` | `MaxOutputTokens` 取同一个值 |
 | 思考开关 | `Thinking` 不为空时发 `enable_thinking` | 开：`adaptive`；关：`disabled` | 开：`IncludeThoughts`；关：`ThinkingBudget: 0` |
 | 思考默认 | 不发字段，由服务商决定 | 开 | 开 |
 | 思考回放 | `reasoning_content` 字段 | 原样回放 Native，含签名 | 原样回放 Native，含签名 |
@@ -192,7 +192,7 @@ OpenAI 兼容接口和 Gemini 用服务商的隐式前缀缓存，客户端不�
 
 记忆提炼的调用不写 `ModelResponded`，所以不进这张表；它的花费只在服务商的账单里。
 
-`usage/query` 按 `from`（含）、`to`（不含）查当前用户的行，可按 `day`、`workspace`、`provider`、`connection`、`model` 五种方式分组，`offsetMinutes` 决定按天分组时的时区。`connection` 用 provider 加模型名区分同名模型，`model` 会跨 provider 合并同名模型。行永不删除：删掉会话之后，它的用量仍然计入。参数和返回格式见[用量查询](/zh/integrate/protocol/usage)。
+`usage/query` 按 `from`（含）、`to`（不含）查当前用户的行，可按 `day`、`workspace`、`provider`、`connection`、`model` 五种方式分组，`offsetMinutes` 决定按天分组时的时区。`connection` 用 provider 加模型名区分同名模型，`model` 会跨 provider 合并同名模型。行永不删除：删掉会话之后，它的用量仍然计入。参数和返回格式见[用量查询](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)。
 
 ::: info 演进
 来自 `d2e0f0c`：以前用量只存在于每次回答的 `ModelResponded` 条目里，统计要自己扫日志求和；迁移 `0011_usage.sql` 加了 `usage` 表和三个索引，由后台记录器派生。
@@ -214,7 +214,7 @@ provider 还保存 `ID`、`API`、`BaseURL`、`APIKey`。`APIKey` 以明文保�
 
 ### 窗口怎么分
 
-`Limits` 有两个方法：`Input()` 是输入预算，窗口减去为回答预留的 `min(Output, Context/4)`，有 `MaxInput` 时再取较小值；`Answer(input)` 是给 Anthropic 和 Gemini 的回答上限，按估算输入收紧，但不低于预留量。公式、例子和从输入预算派生的各项份额见[上下文管理](/zh/engine/context#窗口预算)。
+`Limits` 有两个方法：`Input()` 是输入预算，窗口减去为回答预留的 `min(Output, Context/4)`，有 `MaxInput` 时再取较小值；`Answer(input)` 是三个客户端使用的回答上限，按估算输入收紧，但不低于预留量。公式、例子和从输入预算派生的各项份额见[上下文管理](/zh/engine/context#窗口预算)。
 
 ### 启动检查和选择模型
 
@@ -238,7 +238,7 @@ Token 估算在加附件时算好，记在附件的 `Tokens` 上（`app/attachme
 - **流开始之后断开不重试。** 重试只覆盖拿到响应之前；流中途断开时这一轮失败，见[重试](#重试)。
 - **重试期间一直占着名额和槽位。** 等待全部算上约 40 秒，每次尝试最多再等 3 分钟空闲，同一连接上的其他调用要排队等。
 - **会话中途换服务商会丢掉签名。** 旧的原始消息被忽略，按 `Content` 和 `ToolCalls` 重建，思考内容的签名不再回放，见[思考内容和签名回放](#思考内容和签名回放)。
-- **OpenAI 兼容接口不声明回答上限。** 回答能有多长由服务商的默认值决定。
+- **OpenAI 兼容接口会声明回答上限。** 遇到输出上限相关的拒绝，先核对模型目录里的 Output 和服务端支持的参数。
 - **用户自己的客户端仍按部署目录算窗口。** `ClientFor` 换的是请求去处，输入预算、图片能力和回答上限仍取 `ProviderModel`。
 - **目录可以为空。** 服务能启动和配置，但新轮次没有模型可运行。
 - **有图片的会话不能换到不接受图片的模型。** 新消息会被拒绝，不会去掉旧图片再发。

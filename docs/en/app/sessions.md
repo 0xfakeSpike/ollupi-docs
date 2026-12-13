@@ -18,7 +18,7 @@ With the Desktop-managed local server running, choose **Add workspace → Local 
 
 ## Scratch workspaces
 
-**No workspace** in the new-conversation picker means “no project selected,” not “no filesystem.” Every environment has a built-in scratch workspace with its own folder, conversations, memories and scheduled tasks. Its Files, Environment and Terminal panels work like those of a project. Choosing another environment chooses another scratch workspace.
+**Default workspace** in the new-conversation picker means “no project selected,” not “no filesystem.” Every environment has a built-in scratch workspace with its own folder, conversations, memories and scheduled tasks. Its Files, Environment and Terminal panels work like those of a project. Choosing another environment chooses another scratch workspace.
 
 ## Environments
 
@@ -34,7 +34,7 @@ An environment is an execution location supplied by an Ollupi Sandbox provider. 
 
 The sidebar groups conversations by repository workspace or environment scratch workspace.
 
-- Start one with **New thing** (⌘N), then choose an environment, project, model and approval policy.
+- Click + beside a project and choose the environment, model and policy. **New task** (⌘N) opens [Super Agent](/app/delegate).
 - Rename it from the sidebar or title bar.
 - An archived conversation accepts no new messages and its scheduled tasks are skipped until it is restored.
 - Deleting it also deletes its attachments, reporting-subagent conversations and scheduled tasks, but not files in its checkout.

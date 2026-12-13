@@ -15,15 +15,15 @@ Set the profile default under **Settings → Permissions**. Workspace settings l
 
 ## The Sandbox boundary
 
-Commands run through the selected environment's Sandbox provider. A repository conversation uses that environment's checkout; **No workspace** uses its scratch workspace. Desktop's managed Mac Sandbox restricts writable roots, credential locations and protected configuration names. A remote or cloud provider may have different filesystem, network, terminal and escalation capabilities.
+Commands run through the selected environment's Sandbox provider. A repository conversation uses that environment's checkout; **Default workspace** uses its scratch workspace. Desktop's managed Mac Sandbox restricts writable roots, credential locations and protected configuration names. A remote or cloud provider may have different filesystem, network, terminal and escalation capabilities.
 
 When a provider supports escalation, an agent may request full access with a reason. Full access lifts that provider's ordinary workspace boundary, but provider-level exclusions such as `deny_read` can still apply. It uses the environment supplied by the Sandbox host; it does not imply a login shell or automatically source `~/.zshrc`.
 
 ## Approval cards
 
-An approval card freezes and shows the proposed command, file change or tool arguments. **Yes** permits that call once, **Yes, for this whole thread** permits the same operation for the conversation when offered, and **Not now** refuses it.
+An approval card freezes and shows the proposed command, file change or tool arguments. **Yes** permits that call once, **Yes, for this whole conversation** permits the same operation for the conversation when offered, and **Not now** refuses it.
 
-A full-access command has no temporary “for this task” decision. Its one-time action must be clicked—Enter never confirms full access. If Ollupi can suggest a safe matching rule, **Show details** may also offer an “always, with full access” action and show exactly which rule will be saved.
+A full-access command has no temporary “for this task” decision. Its one-time action must be clicked—Enter never confirms full access. If Ollupi can suggest a safe matching rule, **Details** may also offer an “always, with full access” action and show exactly which rule will be saved.
 
 ## Exception rules
 

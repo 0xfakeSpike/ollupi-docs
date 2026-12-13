@@ -108,7 +108,7 @@ agent 的每个工具调用在写进对话日志时就已经判定：直接运�
 
 ## 审批流程
 
-模型回答里 `ToolCall` 和 `ApprovalAsked` 一次提交，这一轮让出槽位；网关从 feed 看到条目发 `item/toolCall/requestApproval`，界面回决定后 `app.Decide` 追加 `Decided`，这一轮重新可运行。`ApprovalAsked` 带 `Suggested`、`Escalated`，`Decided` 带 `Decision`、`By`（`conversation/entry.go`）；请求里有 `preparedExecution`、`suggestedRules`、`escalated`、`availableDecisions`，连接恢复时按提问时间重发，字段见[审批协议](/zh/integrate/protocol/approvals)。
+模型回答里 `ToolCall` 和 `ApprovalAsked` 一次提交，这一轮让出槽位；网关从 feed 看到条目发 `item/toolCall/requestApproval`，界面回决定后 `app.Decide` 追加 `Decided`，这一轮重新可运行。`ApprovalAsked` 带 `Suggested`、`Escalated`，`Decided` 带 `Decision`、`By`（`conversation/entry.go`）；请求里有 `preparedExecution`、`suggestedRules`、`escalated`、`availableDecisions`，连接恢复时按提问时间重发，字段见[审批协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)。
 
 `Approval.Decisions` 算可选决定：ask 规则触发时只有 `accept`、`decline`；没有建议规则（看不清、含 `*`、全权调用以代码解释器开头）时加 `acceptForSession`；其余再加 `acceptAlways`。`Decisions` 不看 `Escalated`，全权调用有建议规则时照样给"总是允许"，写进去的是 escalate 规则。
 

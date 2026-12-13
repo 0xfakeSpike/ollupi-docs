@@ -142,7 +142,7 @@ FROM shards;
 SELECT shard_id, count(*) FROM placements GROUP BY shard_id;
 ```
 
-这些查询对应 v0.35.14 的 schema；表名和列名会随 migration 变化。哪个容量上限在卡，见[容量规划与限流](/zh/integrate/capacity#判断哪个上限在卡)。
+以上 SQL 已在 v0.35.39 的运行库和目录库结构上验证。升级后先在副本核对迁移结果。哪个容量上限在卡，见[容量规划与限流](/zh/integrate/capacity#判断哪个上限在卡)。
 
 ## 故障排查
 
@@ -156,7 +156,7 @@ SELECT shard_id, count(*) FROM placements GROUP BY shard_id;
 | `member.Run` 返回 `shard <id>: store: a later holder of the shard writes to it now`，进程退出 | 续约失败超过 0.9 TTL，或别的进程拿走了分片 | 让守护进程把它重启成备用；查目录库为什么写不进（磁盘、锁、卡住的进程） |
 | `h.Run` 或某一轮的错误里出现 `store: a later holder of the shard writes to it now` | 进程失去租约后还在写，被 epoch 围栏挡住 | 说明 `member.Run` 取消 ctx 之后还有组件在用这个库，宿主要把它们放进 `serve` 里一起停 |
 | 客户端 403 `host not allowed` | 请求的 `Host` 不在本机名字和 `AllowedHosts` 里；经路由器转发时是分片地址的主机名 | 把对外域名或分片地址的主机名加进 `AllowedHosts` |
-| 客户端 401 `invalid or missing gateway token` | 没带令牌、令牌放在了 URL 里，或 `Authenticate` 返回 `auth.ErrUnknownToken` | 用 `Authorization: Bearer`，浏览器用 `ollupi.token` 子协议，见[网关协议](/zh/integrate/protocol) |
+| 客户端 401 `invalid or missing gateway token` | 没带令牌、令牌放在了 URL 里，或 `Authenticate` 返回 `auth.ErrUnknownToken` | 用 `Authorization: Bearer`，浏览器用 `ollupi.token` 子协议，见[网关协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go) |
 | 分片回 503 `the token cannot be checked now; try again` | `Authenticate` 返回了 `ErrUnknownToken` 以外的错误，或超过 10 秒 | 查登录系统 |
 | 分片回 503 `this user is not served here now; try again` | `Admit` 拒绝：用户放在别的分片，或目录库查不了 | 客户端只连路由层；核对分片进程的 `ID` 和目录库 |
 | 分片回 503 `too many connections are starting; try again` | 新连接超过准入速率（默认每秒 200，突发 400），常见于重启后 | 客户端按 `Retry-After` 回来即可；要更快可调 `Gateway.Connections`，见 [Config 参考](/zh/integrate/config#gateway-options) |
@@ -164,7 +164,7 @@ SELECT shard_id, count(*) FROM placements GROUP BY shard_id;
 | 路由器回 503 `no shard can take this user now` | 新用户没有可放的分片（没有分片接新用户），或令牌查不了，或目录库查不了 | 起一个 `Accepting: true` 的分片进程；查登录系统和目录库 |
 | 路由器回 503 `no process holds the user's shard now; try again` | 用户的分片没有持有者 | 起那个分片的进程，或等备用接管 |
 | 路由器回 503 `the user's shard cannot be reached now; try again` | 持有者死了而租约还没过期，或地址不通 | 换手时等备用接管，客户端退避重连；持续出现时查 `shards.address` 和进程 |
-| 连接被关，4000 `replaced by a newer connection` | 同一用户开了第 5 条连接，最老的一条被顶掉 | 协议规定客户端不自动重连，见[客户端](/zh/integrate/client) |
+| 连接被关，4000 `replaced by a newer connection` | 同一用户开了第 5 条连接，最老的一条被顶掉 | 协议规定客户端不自动重连，见[断线恢复](/zh/journal/submission) |
 | 连接被关，1008 `client is not reading fast enough` | 发给客户端的待发数据超过 16 MiB | 客户端要持续读连接，不要在读循环里做慢操作 |
 | 连接被关，1001 `connection reached its age; reconnect` | 连接到了寿命（15 到 20 小时之间随机） | 正常，客户端重连 |
 | 发消息被拒：`the conversation has 20 messages waiting already; ...` | 这个会话已有 20 轮排在当前轮次后面 | 等前面的开始，或中断 |

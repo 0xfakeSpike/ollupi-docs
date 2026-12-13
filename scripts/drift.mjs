@@ -23,7 +23,7 @@ function warn(message) {
   else console.warn(`docs drift: ${message}`)
 }
 
-export async function checkDrift(root, engine) {
+export async function checkDrift(root, engine, desktop) {
   const verified = JSON.parse(await readFile(path.join(root, 'docs/.vitepress/engine.json'), 'utf8'))
   const latest = git(engine, 'describe', '--tags', '--abbrev=0', 'HEAD')
 
@@ -37,7 +37,11 @@ export async function checkDrift(root, engine) {
     ? (git(engine, 'log', '--format=%h %s', `${verified.version}..${latest}`) ?? '').split('\n').filter(Boolean)
     : []
 
+  const desktopVersion = 'v' + JSON.parse(
+    await readFile(path.join(desktop, 'apps/desktop/package.json'), 'utf8'),
+  ).version
   const drift = {
+    desktopVersion,
     verified: verified.version,
     latest,
     protocolChanged: protocolSha256 !== null && protocolSha256 !== verified.protocolSha256,
@@ -46,17 +50,20 @@ export async function checkDrift(root, engine) {
   await writeFile(path.join(root, 'docs/.vitepress/drift.json'), JSON.stringify(drift, null, 2) + '\n')
 
   const problems = []
+  if (desktopVersion !== verified.desktop) {
+    problems.push(`Desktop guides target ${verified.desktop}, checkout is ${desktopVersion}`)
+  }
   if (latest === null) {
-    warn('could not read the engine\'s tags; the pages cannot be compared with a release')
+    problems.push('could not read the engine\'s tags; the pages cannot be compared with a release')
   } else if (latest !== verified.version) {
     problems.push(`the pages were checked against ${verified.version}, the engine is at ${latest} (${commits.length} commits since)`)
   }
   if (drift.protocolChanged) {
-    problems.push('gateway/protocol.schema.json differs from the one the protocol page was checked against')
+    problems.push('gateway/protocol.schema.json differs from the reviewed documentation baseline')
   }
   for (const problem of problems) warn(problem)
   if (problems.length && process.env.DOCS_STRICT === '1') {
-    throw new Error('the pages are behind the engine; update them and docs/.vitepress/engine.json')
+    throw new Error('documentation baseline differs from source, review changes before updating docs/.vitepress/engine.json')
   }
   return drift
 }

@@ -1,6 +1,6 @@
 # 工作区
 
-工作区（workspace）是项目身份，不再等同于某个环境里的固定目录。GitHub 项目工作区保存 repository URL；每条会话选择执行环境，并在该环境下使用自己的 managed checkout。`workspace` provider 的命令和文件工具在这个 checkout 中运行。未关联仓库的本地文件夹、scratch 和 hub 使用固定环境。工作区还保存说明、provider 取舍和类型（`project`、`scratch` 或 `hub`）。见[持久化](/zh/engine/persistence#表和关系)、[网关协议](/zh/integrate/protocol/workspaces)、[沙箱](/zh/engine/sandbox)。
+工作区（workspace）是项目身份，不再等同于某个环境里的固定目录。GitHub 项目工作区保存 repository URL；每条会话选择执行环境，并在该环境下使用自己的 managed checkout。`workspace` provider 的命令和文件工具在这个 checkout 中运行。未关联仓库的本地文件夹、scratch 和 hub 使用固定环境。工作区还保存说明、provider 取舍和类型（`project`、`scratch` 或 `hub`）。见[持久化](/zh/engine/persistence#表和关系)、[网关协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)、[沙箱](/zh/engine/sandbox)。
 
 ## 为什么这样设计
 
@@ -80,7 +80,7 @@ hub 里的会话以 `hub-main-agent` 运行：`app.queue`（`app/turns.go`）在
 | --- | --- |
 | 记忆 | 范围 `workspace` 的记忆只进这个工作区的会话，见[记忆](/zh/engine/memory) |
 | 搜索 | `search` 带 `workspaceId` 只搜一个工作区，见[搜索](/zh/engine/search) |
-| 会话、待办 | `thread/list` 按 `workspaceId` 过滤，待办可挂到工作区，见[网关协议](/zh/integrate/protocol/threads) |
+| 会话、待办 | `thread/list` 按 `workspaceId` 过滤，待办可挂到工作区，见[网关协议](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go) |
 | 用量 | `usage` 表按 `workspace_id` 记账，`groupBy` 可为 `workspace`，见[模型接入](/zh/engine/models#用量) |
 
 ## 工作区工具
@@ -146,6 +146,6 @@ hub 里的会话以 `hub-main-agent` 运行：`app.queue`（`app/turns.go`）在
 | ollupi | `app/owned.go`、`app/threads.go`、`app/turns.go`、`app/settings.go` | 工作区、会话环境、角色与权限 |
 | ollupi | `app/places.go`、`app/checkouts.go` | managed checkout、clone/reuse、导入复制与 `PrepareWorkspace` |
 | ollupi | `run/run.go`、`run/model.go`、`run/tools.go`、`prompt/system.go` | 组装权限层、`launch` 继承；`# WORKSPACE INSTRUCTIONS`、`# ENVIRONMENT` 与 `# PROJECT` |
-| ollupi | `agent/agent.go`、`tool/builtin/hub/hub.go` | `HubMain` 角色、`HubProvider`；`hub` provider 的八个工具 |
+| ollupi | `agent/agent.go`、`tool/builtin/hub/hub.go` | `HubMain` 角色、`HubProvider`；`hub` provider 的九个工具 |
 | ollupi | `tool/builtin/workspace/`、`gateway/owned.go`、`gateway/protocol.go` | 工具、冻结与核对；`workspace/*` 方法、参数类型、`secondHub` 与 `noHub` |
 | ollupi | `store/sqlite/migrations/0030_workspace_github_url.sql`、`0031_repository_workspaces.sql` | repository URL、可空环境与 `threads.environment_id` |
