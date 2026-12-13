@@ -49,8 +49,12 @@ Open **Radar** in the sidebar. In Models, configure a loopback connection on the
 
 1. Describe the projects and what makes a post useful. For example, “Route Go jobs with an original listing to me and reproducible inference benchmarks to ollupi-model. Skip promotions and reposts.”
 2. Choose **Save and scan**, or **Scan once** if the focus is unchanged. Sign in to X in the built-in browser and handle approvals as needed. Retry after signing in if the first scan reached the login screen. Radar samples the home timeline that actually loaded. Coverage is incomplete.
-3. Review the latest 100 records. Click an author to check the original, or a project to open its new review thread. Excerpts may be truncated. Radar filters previously decided posts and can route one post to multiple projects.
+3. Review the latest 100 records. Click an author to check the original, or a project to open its new review thread. Excerpts may be truncated. A post can go to multiple projects, once per project.
 4. Once satisfied, choose **Scan hourly**. Jobs run on the hour in the server time zone. Pause future scans here or manage the job in Scheduled tasks. Stop an active scan in its conversation.
+
+Desktop 0.8.59 with Ollupi v0.35.43 adds two actions to recent posts. Choose **Re-evaluate** to reconsider an unrouted post with your current focus. To start a project review directly, choose **Route manually**, select the project and confirm. Update the server too if you connect remotely.
+
+Click a photo number to open its X page. Radar matches photos by post ID and index. If a thumbnail is missing, Desktop tries the individual photo in a temporary tab. A link alone does not confirm the model saw the image. Radar may forward a concrete research question from the text and flag unverified images. Previously decided posts are filtered unless a skipped post gains more photos.
 
 Desktop 0.8.58 paired with Ollupi v0.35.42 gives Radar access to general browser tools. Keep Desktop connected. Radar collects posts with **Read X timeline**. It can also list and switch tabs, open pages, go back, read page snapshots, scroll and take screenshots. For example, it can read an X article in a new tab and return to Home. Radar has no click, type, paste, key press or upload tools. Existing browser permissions apply. Only posts logged by the timeline tool can be routed to projects.
 
