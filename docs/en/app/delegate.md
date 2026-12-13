@@ -20,6 +20,16 @@ Super Agent can read the current README at each candidate project’s root. If i
 
 Look for **two sources and one comparison**. If you only get a completion notice, request evidence in the original conversation. Delegating again risks duplicate work.
 
+## Choose a model for one conversation {#conversation-model}
+
+Ask Super Agent to list available models with their providers. If the list includes `main/review`, try these requests.
+
+- **Choose at dispatch** “Use main/review to check the Support Handbook installation steps. Keep the default for Product Notes.”
+- **Switch and continue** “In the Support Handbook review conversation, use main/review to verify the quotes again.”
+- **Switch only** “Set the Support Handbook review conversation to main/review without sending a message.”
+
+Check the model beside the composer in the target conversation on Desktop or iOS. Running and queued turns keep their original models. New turns use the selected model until you change it again. A manual selection at send time takes precedence. Other conversations and the account default stay the same.
+
 ## Choose the right mechanism
 
 | Need | Use |

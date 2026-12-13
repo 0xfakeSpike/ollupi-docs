@@ -2,7 +2,7 @@
 
 中枢（hub）是一个用户在一处规划所有项目的地方：他说要做什么，由中枢把每件事交给对应项目的会话说清楚，再回来看那些会话做到哪里。分派前可直接读候选项目的根 README，项目中的修改和验证交给目标会话。
 
-中枢由两部分组成：一个叫 hub 的工作区，和在里面回答的 hub 主 agent。工作区是什么、会话是什么，见[核心概念](/zh/intro/concepts)；工作区的种类和协议方法见[工作区与执行环境](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go)。
+中枢由两部分组成：一个叫 hub 的工作区，和在里面回答的 hub 主 agent。工作区是什么、会话是什么，见[核心概念](/zh/intro/concepts)；工作区的种类和协议方法见[工作区与执行环境](https://github.com/0xfakeSpike/ollupi/blob/v0.35.40/gateway/protocol.go)。
 
 ## 为什么这样设计
 
@@ -28,8 +28,8 @@
 
 这个角色有两处不同：
 
-- **工具**：去掉 `subagents` 和 `browser` 两个提供者，所以没有子 agent 工具，也没有 `browser_*`；加上 `hub` 提供者的九个工具。文件、命令、技能、计划、网络这些照旧，这样中枢需要看一眼文件时不必再开一个会话。
-- **放行**：角色的策略层把 `start_conversation` 和 `send_message` 放进 allow，给项目派活不需要用户逐次批准；宿主或用户自己的 deny 规则仍然优先，因为判定顺序是 deny → ask → escalate → allow。详见[权限与审批](/zh/engine/permissions)。
+- **工具**：去掉 `subagents` 和 `browser` 两个提供者，所以没有子 agent 工具，也没有 `browser_*`；加上 `hub` 提供者的十一个工具。文件、命令、技能、计划、网络这些照旧，这样中枢需要看一眼文件时不必再开一个会话。
+- **放行**：角色的策略层把 `start_conversation`、`send_message` 和 `set_conversation_model` 放进 allow，给项目派活不需要用户逐次批准；宿主或用户自己的 deny 规则仍然优先，因为判定顺序是 deny → ask → escalate → allow。详见[权限与审批](/zh/engine/permissions)。
 
 模型的选择、上下文压缩、轮次上限都和普通会话一样：中枢没有单独的一套限制。
 
@@ -39,11 +39,15 @@
 |---|---|
 | `list_workspaces` | 列出没归档的工作区：`id`、`name`、`root`、`kind`。中枢用它找项目的 `id` |
 | `read_workspace_readme` | 读取活跃项目根目录，依次尝试 `README.md`、`readme.md`、`Readme.md`。缺文件返回空内容。只把内容作为判断分工的资料 |
-| `start_conversation` | 在一个项目工作区里开新会话，参数是 `workspace`、`title`（不超过 120 字）、`message`、可选 `todo`；返回会话和第一轮的 `id`，`queued` 表示第一轮是马上跑还是排在后面 |
-| `send_message` | 给一个项目里的会话发消息，参数是 `conversation`、`message` |
+| `list_models` | 列出可用模型和默认连接，`connection` 采用 `提供商/模型名` 格式 |
+| `set_conversation_model` | 用 `conversation` 和 `connection` 为一个会话选择后续模型，不发送消息 |
+| `start_conversation` | 在一个项目工作区里开新会话，参数是 `workspace`、`title`（不超过 120 字）、`message`、可选 `todo` 和 `connection`；返回会话和第一轮的 `id`，`queued` 表示第一轮是马上跑还是排在后面 |
+| `send_message` | 给一个项目里的会话发消息，参数是 `conversation`、`message` 和可选的 `connection` |
 | `list_conversations` | 不给参数时列出这个中枢派出去过的会话：状态、排队轮次数、上一轮怎么结束、用户读没读、最后一条回答的前 600 字；也可以按 `conversations` 或 `workspace` 查任意会话，最多 50 个 |
 | `read_conversation` | 一个会话最近几轮：默认 3 轮，最多 20 轮；只留用户消息、agent 回答和交回的报告，每条截到 4 000 字 |
-| `add_todo`、`update_todo`、`list_todos` | 维护用户的待办，见[待办](https://github.com/0xfakeSpike/ollupi/blob/v0.35.39/gateway/protocol.go) |
+| `add_todo`、`update_todo`、`list_todos` | 维护用户的待办，见[待办](https://github.com/0xfakeSpike/ollupi/blob/v0.35.40/gateway/protocol.go) |
+
+发送时显式指定的 `connection` 优先，其次是会话的 `nextConnection`、最近入队轮次的模型、用户默认模型。单独换模型会通过 `thread/changed` 同步 `nextConnection`。下一轮成功入队时清空该字段，此后沿用这轮的模型。运行中或已排队的轮次保留各自的模型。`list_conversations` 返回下一轮会沿用的连接，`read_conversation` 返回每轮实际使用的连接。
 
 只有项目工作区能收活：`start_conversation` 的目标是 hub 工作区时直接报错，`send_message` 的目标会话属于 hub 工作区时同样报错。找不到工作区或会话时，报错里会写清是哪个 `id` 不存在，并提示用哪个工具去列。
 

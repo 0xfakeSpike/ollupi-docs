@@ -11,6 +11,7 @@
 
 - [本地文件夹、仓库和默认工作区怎么选？怎么找回会话？](/zh/app/sessions)
 - [怎么让几个项目分头做？去哪里看谁在等我？](/zh/app/delegate)
+- [怎么让 Super Agent 只给一个会话换模型？](/zh/app/delegate#conversation-model)
 - [如何查看改过的文件、打开网页或使用终端？](/zh/app/panels)
 - [能用自己的技能和 MCP 工具吗？](/zh/app/capabilities)
 - [怎么每周复查？怎样纠正一条错误记忆？](/zh/app/automation)
