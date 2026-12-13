@@ -2,6 +2,12 @@
 
 A workspace groups conversations, instructions, permissions, memories and scheduled tasks. An environment decides which Sandbox actually holds its files and runs its commands.
 
+## Reading conversation status
+
+The sidebar and Super Agent’s todo panel use the same indicators. Open a conversation marked **Waiting** to approve an action or answer a question. A pulsing dot means work is in progress. With Reduce Motion on, a ring around the dot replaces the pulse. A small solid dot marks an unread reply.
+
+A red exclamation mark means the latest turn failed. Open the conversation to see why. Stopping a turn yourself leaves no error marker. When none of these indicators apply, the sidebar shows the last update time.
+
 ## Repository workspaces
 
 Choose **Add workspace** and enter a GitHub SSH or HTTPS URL.
