@@ -2,6 +2,8 @@
 
 ## 还没开始
 
+- [如何让 Radar 阅读 X 并把线索交给已有项目？](/zh/app/automation#radar)
+
 - [在哪里下载？模型密钥填在哪？](/zh/app/install)
 - [没有现成项目，我能拿什么练习？](/zh/app/review)
 - [能不能只读，写文件前先问我？](/zh/app/permissions)

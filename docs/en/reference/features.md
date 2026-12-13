@@ -2,6 +2,8 @@
 
 ## Getting started
 
+- [How can Radar route X posts to existing projects?](/app/automation#radar)
+
 - [Where can I download Ollupi and enter my key?](/app/install)
 - [Is there a practice project?](/app/review)
 - [Can it ask before editing files?](/app/permissions)

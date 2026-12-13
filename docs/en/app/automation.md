@@ -40,3 +40,18 @@ A conversation shown as **Default workspace** uses the selected environment's sc
 Open **Memory** to search, edit or forget entries. A local entry can be moved to the profile-wide scope and moved back to its origin. Manual edits and forgotten entries are protected from being silently recreated by later extraction.
 
 The global tab also controls whether memory is used, whether completed turns are learned from, and which model performs extraction. With no extraction model selected, existing memories can still be used but new ones are not learned. The status view shows active memories, pending turns, failures and the next retry.
+
+## Read X with Radar {#radar}
+
+Radar was introduced in Desktop 0.8.54 with Ollupi v0.35.41. Back up the data directory before upgrading. On first launch the engine migrates SQLite to schema 39. Older engines cannot open the upgraded database.
+
+Open **Radar** in the sidebar. In Models, configure a loopback connection on the server for `qwen4` or `local/qwen4`. Radar shows the first matching connection in catalog order and never falls back to the account default.
+
+1. Describe the projects and what makes a post useful. For example, “Route Go jobs with an original listing to me and reproducible inference benchmarks to ollupi-model. Skip promotions and reposts.”
+2. Choose **Save and scan**, or **Scan once** if the focus is unchanged. Sign in to X in the built-in browser and handle approvals as needed. Retry after signing in if the first scan reached the login screen. Radar samples the home timeline that actually loaded. Coverage is incomplete.
+3. Review the latest 100 records. Click an author to check the original, or a project to open its new review thread. Excerpts may be truncated. Radar filters previously decided posts and can route one post to multiple projects.
+4. Once satisfied, choose **Scan hourly**. Jobs run on the hour in the server time zone. Pause future scans here or manage the job in Scheduled tasks. Stop an active scan in its conversation.
+
+Keep Desktop connected for browser access. Radar can read the timeline and inspect individual photos. Enable image input in Models only after enabling vision on the inference server. Text models do not get the photo tool. The requested photo is sent with the next inference only.
+
+The server stores post excerpts, authors, source IDs, reasons and destination threads in SQLite. A new thread starts with a read-only local Qwen review in the selected project. Continue there to decide what to do. Automated reviews cannot post, submit applications or edit the project.
