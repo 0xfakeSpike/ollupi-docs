@@ -10,28 +10,28 @@ const limited = ref(true)
 const results = 'https://github.com/0xfakeSpike/ollupi/blob/6a9c074e127139bbe4fe27f6d122465dda15359d/bench/results/v0.35.19/'
 const designs = computed(() => [
   [
-    t('调度', 'Scheduling'),
-    t('一把模型密钥耗尽配额，为什么会拖住其他用户？', 'How can one API key stall other users?'),
-    t('会话等待模型名额时仍占用执行槽位。Ollupi 分别限制会话、在途模型请求和后台工具，再按用户限制可占用的槽位。为重度用户设好上限，其他人仍有机会开始工作。', 'A conversation waiting for a model permit still occupies a slot. Ollupi bounds conversation slots, in-flight model calls and background tools independently. Per-user caps keep one backlog from taking every slot.'),
-    'journal/fairness', t('拆解多用户实验', 'Examine the experiment'),
+    t('执行模型', 'Execution'),
+    t('执行池满了，新任务放在哪里？', 'Where does work go when the pool fills up?'),
+    t('SQLite 保存会话日志和就绪队列。调度器收到事件后查询队列，按空闲槽位启动 goroutine。即使进程在提交后、调度前退出，重启时扫描队列仍能找到这项工作。', 'SQLite stores the conversation log and runnable queue. Events wake the scheduler, which starts goroutines as slots open. If the process exits between commit and dispatch, a startup scan picks the work back up.'),
+    'engine/execution', t('跟踪一次调度', 'Follow a scheduling decision'),
   ],
   [
-    t('持久化', 'Persistence'),
-    t('一项审批要等三天，进程需要陪它等吗？', 'Should a process wait three days for approval?'),
-    t('引擎把每一步追加到会话日志。等待审批、用户输入或子任务报告时，执行槽位交还给池。答复落库后，调度器重新选取就绪会话，重启也走同一条路径。', 'The engine appends each step to a conversation log. Waiting for approval, input or reports releases the slot. Once an answer commits, the scheduler picks up runnable work through the same path it uses after restart.'),
-    'engine/persistence', t('查看日志与恢复路径', 'Follow the log'),
+    t('异步工具', 'Slow tools'),
+    t('256 个慢调用在跑，新会话要等多久？', 'How long does a new session wait behind 256 slow calls?'),
+    t('会话、模型请求和后台工具分别限流。用 32 个会话槽位处理 256 次各耗时 30 秒的模拟工具调用。把慢调用转到独立工具池后，新会话等到首次模型请求的中位数从 144.5 秒降到 16 毫秒。整批工作仍需约四分钟。', 'Conversations, model calls and background tools have separate limits. With 32 conversation slots and 256 simulated 30-second tool calls, moving slow calls to a separate pool cut median wait to the first model request from 144.5 s to 16 ms. The batch still took about four minutes.'),
+    'journal/slots', t('对照等待时间和总耗时', 'Compare wait and batch time'),
   ],
   [
-    t('执行隔离', 'Isolation'),
-    t('哪些工作必须离开共享进程？', 'What belongs outside the shared process?'),
-    t('多个用户共享 Agent 循环。文件与命令交给执行环境的沙箱。慢工具可以单独排队，结果回到发起它的轮次。单条命令的 CPU 和内存限制仍需执行环境提供。', 'The agent loop is shared. A sandbox handles files and commands. Eligible slow tools queue separately and report to their originating turn. CPU and memory enforcement belongs to the execution environment.'),
-    'journal/slots', t('看慢工具如何影响交互延迟', 'Measure the latency cost'),
+    t('多用户调度', 'Multi-user scheduling'),
+    t('每人都有模型配额，为什么还会互相影响？', 'Why can users with separate model quotas block each other?'),
+    t('会话等模型名额时仍占槽位。路由器按用户选择分片，分片内的调度器再限制每人能占多少槽位。实验中，其他 32 人更早拿到了执行机会，重度用户自己的等待中位数也从 248.0 秒升到 308.3 秒。', 'A session waiting for a model permit still holds a slot. Routing assigns users to shards. Within a shard, per-user caps limit how many slots one account can take. In the experiment, the other 32 users got earlier service while the heavy user’s median wait rose from 248.0 s to 308.3 s.'),
+    'journal/fairness', t('查看限额的收益和代价', 'Examine the trade-off'),
   ],
   [
-    t('扩展与容错', 'Scale and recovery'),
-    t('备用进程接管后，旧进程又醒了呢？', 'What if the old owner wakes up after takeover?'),
-    t('路由按用户定位分片。新持有者取得租约，把递增的代次写入分片库。旧进程再提交时，存储层会拒绝过时代次的写入。已经发往外部的操作需要另行核实。', 'Routing maps a user to a shard. The new lease holder records a higher epoch in the shard database. The store rejects stale writes. External actions already in flight still need reconciliation.'),
-    'journal/takeover', t('读租约与写入保护的实现', 'Inspect the write fence'),
+    t('故障恢复', 'Recovery'),
+    t('进程重启，已经发出的操作怎么办？', 'What if a process dies after sending a request?'),
+    t('工具执行前先记下调用开始，结束后再写入结果。如果进程在两次写入之间退出，引擎会报告中断，留下核对外部结果的机会。分片接管时，存储层还会检查写入者的代次，拒绝旧进程继续写入。', 'The engine records a tool’s start before execution and its result afterward. A crash in between leaves an explicit interruption for reconciliation. On shard takeover, the store also checks the writer’s epoch and rejects stale writes.'),
+    'journal/takeover', t('查看重启与分片接管实验', 'Inspect restart and takeover tests'),
   ],
 ])
 </script>
@@ -42,8 +42,8 @@ const designs = computed(() => [
       <div class="pitch">
         <div class="kicker">OLLUPI &nbsp; / &nbsp; GO &nbsp; · &nbsp; MIT</div>
         <h1>{{ t('面向大规模云服务的', 'A cloud runtime for') }}<br>{{ t('Agent 运行时', 'agents at scale') }}</h1>
-        <p class="thesis">{{ t('持久化每个会话，让所有用户共享执行池。', 'Durable conversations. A shared execution pool.') }}</p>
-        <p>{{ t('Agent 可以等几天，服务器只需在它能继续工作时分配槽位。Ollupi 把调度、模型并发控制和故障恢复放进同一个 Go 运行时，让一组有限的资源承载大量长期会话。', 'An agent can wait days for a decision. It needs a slot only when it can make progress. Ollupi combines scheduling, model concurrency controls and recovery in Go so a bounded pool can serve many long-lived conversations.') }}</p>
+        <p class="thesis">{{ t('无需为每个 Agent 常驻一个容器。', 'Run many agents without a container per agent.') }}</p>
+        <p>{{ t('Ollupi 用事件驱动的 Go 调度器，让用户会话、子 Agent 和定时任务共享执行池。槽位用完时，已提交的工作在 SQLite 中排队。会话等待审批或子任务汇报时让出槽位，收到结果后再参与调度。', 'Ollupi’s event-driven Go scheduler pools user conversations, subagents and scheduled work. When all slots are busy, submitted work queues in SQLite. Sessions waiting for approval or a child’s report release their slots and rejoin the queue when the answer arrives.') }}</p>
         <div class="actions">
           <a :href="url('intro/why')">{{ t('看运行时设计', 'Runtime design') }} →</a>
           <a :href="url('app/experiment')">{{ t('本机跑一次实验', 'Run the lab') }} ↗</a>
@@ -95,27 +95,27 @@ const designs = computed(() => [
 
     <section class="proof">
       <div class="heading">
-        <h2>{{ t('一台机器上的三个独立实验', 'Three separate tests on one machine') }}</h2>
+        <h2>{{ t('单机容量与故障恢复', 'Single-machine capacity and recovery') }}</h2>
         <a :href="url('benchmarks/')">{{ t('查看全部 27 组测量', 'All 27 measurements') }} →</a>
       </div>
       <div class="stats">
+        <a :href="results + 'steady-1536.txt'">
+          <strong>1,536</strong>
+          <b>{{ t('并发活跃会话', 'Concurrent active sessions') }}</b>
+          <p>{{ t('单轮模拟负载标称 17 秒。4,608 轮实测耗时中位数为 17.8 秒，P99 为 22.9 秒。', 'Against a nominal 17 s workload, 4,608 turns took a median of 17.8 s and 22.9 s at P99.') }}</p>
+        </a>
         <a :href="results + 'parked.txt'">
           <strong>50,000</strong>
-          <b>{{ t('等待用户的会话', 'Conversations waiting for input') }}</b>
-          <p>{{ t('进程驻留内存 68.3 MiB，数据库 393.8 MiB。', '68.3 MiB resident memory and 393.8 MiB of database storage.') }}</p>
-        </a>
-        <a :href="results + 'steady-4096.txt'">
-          <strong>4,096</strong>
-          <b>{{ t('并发会话', 'Concurrent sessions') }}</b>
-          <p>{{ t('单进程每秒完成 94 轮，轮次耗时中位数 40.7 秒。', 'One process completed 94 turns/s. Median turn time was 40.7 s.') }}</p>
+          <b>{{ t('等待用户输入的会话', 'Sessions waiting for input') }}</b>
+          <p>{{ t('引擎进程总驻留内存 68.3 MiB，数据库占用 393.8 MiB。', 'The engine used 68.3 MiB of resident memory in total. Its database occupied 393.8 MiB.') }}</p>
         </a>
         <a :href="results + 'crash.txt'">
           <strong>30</strong>
-          <b>{{ t('次强制终止进程', 'Forced process exits') }}</b>
-          <p>{{ t('700 次工具运行，124 次调用中断，观测到 0 次重复执行。', '700 tool runs, 124 calls cut off, zero duplicate executions observed.') }}</p>
+          <b>{{ t('次随机强制终止进程', 'Process kills at random intervals') }}</b>
+          <p>{{ t('600 轮全部完成。700 次工具运行中记录了 124 次调用中断，未观察到重复执行。', 'All 600 turns completed. Across 700 tool runs, 124 calls were cut off and no duplicate executions were observed.') }}</p>
         </a>
       </div>
-      <small>{{ t('本页数据来自 v0.35.19，8 核 Apple M1、16 GiB，模拟模型与工具，各工况单次运行。生产容量取决于真实负载和模型配额。', 'All figures use v0.35.19 on an 8-core Apple M1 with 16 GiB, simulated models and tools, one run per configuration. Production capacity depends on workload and provider quotas.') }}</small>
+      <small>{{ t('本页数据来自 v0.35.19，8 核 Apple M1、16 GiB，模拟模型与工具，各工况独立运行一次。生产容量取决于真实负载和模型配额。', 'All figures use v0.35.19 on an 8-core Apple M1 with 16 GiB, simulated models and tools, one run per configuration. Production capacity depends on workload and provider quotas.') }}</small>
     </section>
 
     <section class="cases">

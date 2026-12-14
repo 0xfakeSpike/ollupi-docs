@@ -12,7 +12,7 @@
 
 ## 同一批长工作，两种等待时间
 
-[归档实验](https://github.com/0xfakeSpike/ollupi/commit/6a9c074e127139bbe4fe27f6d122465dda15359d)使用 v0.35.19，8 核 Apple M1、16 GiB，模拟模型和工具。64 个用户提交 256 个各需 30 秒的长命令，会话和后台各 32 个槽位，每用户最多 4 个后台槽位。每种模式各跑一次，同时插入短请求。
+[归档实验](https://github.com/0xfakeSpike/ollupi/commit/6a9c074e127139bbe4fe27f6d122465dda15359d)使用 v0.35.19，8 核 Apple M1、16 GiB，模拟模型和工具。[实验驱动](https://github.com/0xfakeSpike/ollupi/blob/v0.35.19/bench/background.go)用 256 次各耗时 30 秒的工具调用模拟 64 个用户的长命令，会话和后台各 32 个槽位，每用户最多 4 个后台槽位。每种模式各跑一次，同时插入短请求。
 
 | 指标 | [前台等待](https://github.com/0xfakeSpike/ollupi/blob/6a9c074e127139bbe4fe27f6d122465dda15359d/bench/results/v0.35.19/background-foreground.txt) | [后台执行](https://github.com/0xfakeSpike/ollupi/blob/6a9c074e127139bbe4fe27f6d122465dda15359d/bench/results/v0.35.19/background.txt) |
 |---|---:|---:|
@@ -23,7 +23,7 @@
 
 32 个位置跑 256 个命令，理想情况下也需要八批，共 240 秒。整批用时接近这个下限，最大的变化发生在新请求第一次得到服务的时刻。
 
-**16 毫秒只计排队。** 后台模式下，短请求从进入到完成的中位数为 5.1 秒，排队最慢的那部分仍可能等十几秒。真实模型的网络延迟、限流和任务分布还会改变结果。
+**16 毫秒从提交开始，计到模拟模型服务收到首个请求为止。** 后台模式下，短请求从进入到完成的中位数为 5.1 秒，排队最慢的那部分仍可能等十几秒。真实模型的网络延迟、限流和任务分布还会改变结果。
 
 ## 拆开验证
 

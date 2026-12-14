@@ -24,8 +24,8 @@ On 5 December 2026, 27 native Ollupi workloads ran serially on an 8-core Apple M
 | Workload | v0.35.19 result |
 | --- | --- |
 | Parked sessions | 50,000 waiting sessions used 68.3 MiB RSS and 393.8 MiB on disk |
-| Long commands | Median wait for a new session’s first model call was 16 ms in background mode and 144.5 s in foreground mode |
-| User fairness | With one user running 1,024 sessions, other users waited 254.3 s at p50. A 64-slot limit per user brought that to 8 ms |
+| [Background tools](/journal/slots) | With 32 conversation slots and 256 simulated 30 s calls, median wait to the first model request fell from 144.5 s in foreground mode to 16 ms in background mode |
+| [Multi-user scheduling](/journal/fairness) | With 512 slots and one user keeping 1,024 sessions busy, capping each user at 64 slots cut the other 32 users’ median wait to first model request from 254.3 s to 8 ms |
 | Same-machine shards | 4,096 sessions routed to one, two and four shards ran 93.5, 108.6, 120.1 turns/s respectively |
 | Mixed load and subagents | 1,000 scheduled jobs drained in 57.3 s. With eight subagents per parent, 576 turns ended with 0 failures |
 | Bounded history | Replacing sessions every ten turns gave 35,001 turns ended during the eight-minute sampling period, with 150–174 MiB RSS |

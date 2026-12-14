@@ -12,7 +12,7 @@ Two days later, [eligible tools gained a background path](https://github.com/0xf
 
 ## The same long workload, two waits
 
-The [archived experiment](https://github.com/0xfakeSpike/ollupi/commit/6a9c074e127139bbe4fe27f6d122465dda15359d) used v0.35.19 on an eight-core Apple M1 with 16 GiB, simulated models and tools. Across 64 users, 256 commands each took 30 seconds. There were 32 conversation slots and 32 background slots, with four background slots per user. One run per mode inserted short probes throughout.
+The [archived experiment](https://github.com/0xfakeSpike/ollupi/commit/6a9c074e127139bbe4fe27f6d122465dda15359d) used v0.35.19 on an eight-core Apple M1 with 16 GiB, simulated models and tools. The [driver](https://github.com/0xfakeSpike/ollupi/blob/v0.35.19/bench/background.go) simulated long commands with 256 tool calls of 30 seconds each across 64 users. There were 32 conversation slots and 32 background slots, with four background slots per user. One run per mode inserted short probes throughout.
 
 | Metric | [Foreground](https://github.com/0xfakeSpike/ollupi/blob/6a9c074e127139bbe4fe27f6d122465dda15359d/bench/results/v0.35.19/background-foreground.txt) | [Background](https://github.com/0xfakeSpike/ollupi/blob/6a9c074e127139bbe4fe27f6d122465dda15359d/bench/results/v0.35.19/background.txt) |
 |---|---:|---:|
@@ -23,7 +23,7 @@ The [archived experiment](https://github.com/0xfakeSpike/ollupi/commit/6a9c074e1
 
 At 32 slots, even a perfect schedule needs eight batches, or 240 seconds. Both totals approach that floor. The largest change is when new requests first get service.
 
-**16 ms measures queueing alone.** Median end-to-end probe time in background mode was 5.1 seconds. Tail waits still exceeded ten seconds. Network latency, provider limits and workload mix will affect real results.
+**The 16 ms interval runs from submission to the first request reaching the simulated provider.** Median end-to-end probe time in background mode was 5.1 seconds. Tail waits still exceeded ten seconds. Network latency, provider limits and workload mix will affect real results.
 
 ## Test the mechanisms separately
 

@@ -1,8 +1,17 @@
 # Why pool agents?
 
-Two quantities grow at different rates in a cloud service. One is the number of conversations people keep. The other is the amount of work that can run right now. Leave for a meeting before approving an action or attach a file tomorrow, and the first can far exceed the second.
+Suppose 1,000 conversations become runnable on a shard with 32 slots. Ollupi runs at most 32 at a time. The rest queue in SQLite. More conversations require more storage, but each queued agent can wait without a dedicated running container.
 
-**Durable records determine how long a conversation lives. Runnable work determines when it gets execution capacity.** One Go process serves many users on a shard. A task spanning days becomes a series of runnable intervals.
+**User conversations, subagents and scheduled tasks share one execution pool.** Events wake the scheduler, which queries runnable work and starts goroutines as slots open. When a conversation waits for approval or a child’s report, its goroutine exits and another conversation can use the slot.
+
+## Follow a task through an approval
+
+1. **Submit.** The engine appends input to the conversation log and updates readiness in one transaction. If the process exits before notification, a startup scan can still find the committed work.
+2. **Run.** The scheduler checks global and per-user occupancy. Once admitted, the runner reads the conversation state and determines the next action.
+3. **Wait.** A tool needs approval. The engine records the request and releases the conversation slot. The pending decision can outlive deployments and process restarts.
+4. **Resume.** The decision enters the log. When the conversation is runnable again, it can obtain another slot. The engine proceeds with the action or skips it according to the decision.
+
+[Execution model](/engine/execution) · [Conversation log and recovery](/engine/persistence)
 
 ## Test the idea with a parallel review
 
@@ -22,9 +31,11 @@ In Ollupi each child has a conversation. Once a parent has answered and enters t
 | Model permits | Concurrent calls through one model client | Conversations that already hold slots can queue for a permit |
 | Background tool slots | Total and per-user jobs in a separate pool | Eligible calls moved to the background queue independently |
 
+A separate queue makes the biggest difference to incoming requests. In a [32-slot experiment](/journal/slots), 256 simulated tool calls each took 30 seconds. Background execution reduced total batch time from 257.4 s to 243.1 s. Median time from submission to the first request reaching the simulated model fell from **144.5 s to 16 ms**. A new session still took a median of 5.1 s to finish the turn.
+
 Files and commands need a different boundary. The loop shares a process. Tools execute through the sandbox for the selected environment. Approval decides whether a call may proceed. The sandbox determines what it can reach. Several conversations may share an environment, so match isolation to the trust boundary.
 
-[Capacity planning](/integrate/capacity) · [Long command latency](/journal/slots) · [Sandbox](/engine/sandbox)
+[Capacity planning](/integrate/capacity) · [Sandbox](/engine/sandbox)
 
 ## How the runtime decides what comes next
 
@@ -38,10 +49,10 @@ Consider submitting a form. The tool records its start before execution and reco
 
 ## Sizing a machine
 
-Three distinct capacity questions, each measured once on v0.35.19 with simulated models and tools on an eight-core Apple M1 with 16 GiB.
+Both the background tool experiment above and the capacity tests below used v0.35.19 on an eight-core Apple M1 with 16 GiB. Each configuration ran once with simulated models and tools.
 
 - **How much waiting state fits?** With 50,000 conversations waiting on users, RSS was 68.3 MiB and database size was 393.8 MiB. Longer histories still cost storage and backup time.
-- **How much work advances?** With slots and model concurrency both set to 4,096, each of 4,096 sessions completed three turns. Throughput reached 94 turns/s with a 48 s P99 against a nominal 17 s turn.
+- **How much work advances?** Three simulated model calls (5 s each with ±2 s jitter) and two 1 s tools give a nominal duration of 17 s. Slots and model concurrency matched the active session count. At 1,536 sessions, median latency was 17.8 s and throughput reached 71.9 turns/s. At 4,096 sessions, throughput rose to 94 turns/s while median latency climbed to 40.7 s. Size the pool against the latency users can tolerate.
 - **What do more shards buy?** In a separate routed test, increasing from one to four shards on one machine raised throughput from 93.5 to 120.1 turns/s. Multi-host scaling remains open.
 
 [Methods and raw output](/benchmarks/) · [Run a keyless experiment](/app/experiment)

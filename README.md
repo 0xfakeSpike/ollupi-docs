@@ -23,7 +23,7 @@ pnpm dev
 ## Before publishing
 
 1. Read the [version baseline](docs/.vitepress/engine.json). Compare changes in both source repositories since those tags. Check UI labels in Desktop’s renderer messages, runtime behavior against the scheduler and store, and deployment examples against the launcher. Preserve benchmark versions and historical articles.
-2. Update the paired pages under `docs/zh` and `docs/en`. Keep published URLs. Register new topics in [navigation](docs/.vitepress/config.ts) and update the relevant index. Keep benchmark inputs, raw outputs and conclusions together.
+2. Update the paired pages under `docs/zh` and `docs/en`. Keep published URLs. Register new topics in [navigation](docs/.vitepress/navigation.ts) and update the relevant index. Keep benchmark inputs, raw outputs and conclusions together.
 3. After reviewing the changes, record the engine tag, schema SHA-256 and Desktop tag in the baseline. Run the checks below. The schema digest detects changes that can affect applications.
 
 ```bash
@@ -31,7 +31,7 @@ DOCS_STRICT=1 pnpm build
 pnpm preview
 ```
 
-The build checks matching source paths and rendered internal page links and anchors. Strict mode also fails on version or schema drift. A push to main publishes the site. The scheduled build reports drift without changing the reviewed baseline. See [deployment workflow](.github/workflows/deploy.yml).
+The build checks matching source paths, rendered internal links and anchors. Each article must belong to one tab. Every sidebar in a section must list the same articles in the same order, with cross-section links kept in the body. The single benchmark report uses its page outline. Strict mode also fails on version or schema drift. A push to main publishes the site. The scheduled build reports drift without changing the reviewed baseline. See [deployment workflow](.github/workflows/deploy.yml).
 
 
 ## 续写开发手记

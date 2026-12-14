@@ -89,3 +89,27 @@
   margin: 16px 0;
   text-align: center;
 }
+
+/* The top bar marks a section, the left rail marks a single article. */
+.VPNavBarMenu .VPNavBarMenuLink.active > span {
+  font-weight: 700;
+  box-shadow: inset 0 -3px var(--vp-c-brand-1);
+}
+
+.VPSidebar .VPSidebarItem.level-1 > .item > .link {
+  margin-inline: -10px;
+  padding-inline: 10px;
+  border-radius: 6px;
+}
+
+.VPSidebar .VPSidebarItem.level-1.is-active > .item > .link {
+  background-color: var(--vp-c-brand-soft);
+}
+
+.VPSidebar .VPSidebarItem.level-1.is-active > .item > .link > .text {
+  font-weight: 700;
+}
+
+.VPSidebar .VPSidebarItem.level-0 {
+  padding-bottom: 12px;
+}
