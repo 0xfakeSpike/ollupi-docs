@@ -99,6 +99,10 @@
 - **插话**：`turn/steer` 必须带 `expectedTurnId`，对不上返回 `turnMismatch`，没有当前轮次返回 `noActiveTurn`；子会话接受插话。写入的 `UserMessage` 在下次调模型时带上；模型调用进行中写入的让这次回答作废——它连同其中的工具调用都不写进日志，下一步带新消息重新请求，在途请求不取消。等审批或等回答时代替用户的回答（`Decided{Decline}` 或 `Answered{Skipped}`），其余已允许的调用照常执行；等汇报时让它可运行。
 - **中断**：`turn/interrupt` 走 `app.Interrupt`，`turnId` 对不上返回 `turnMismatch`，然后 `run.End(tx, id, conversation.Interrupted, "interrupted by the user")`：停掉这一轮启动的、还没汇报的子 agent 和后台调用，关掉没结束的调用（等回答的记为跳过，其余记为被拒绝），追加 `TurnEnded`，调度器随后取消运行的 `ctx`。
 
+### 开发版的插话提交顺序
+
+以下行为适用于尚未发布的运行时代码。新轮次在提交消息时获得 ID。插话先提交时，正常结束事务重新检查是否还有未回答的输入。目标轮次已正常完成时，服务端按普通发送规则把插话排为新的队尾轮次，返回实际的 `turnId`。已中断或失败的目标不会自动重开。断线后使用原来的 `expectedTurnId` 和 `clientRequestId` 重试。
+
 ## 子 agent
 
 子 agent 没有专门的运行机制：启动它是建一个普通会话、排一个普通轮次。工具由 `subagents` provider 一个角色一个，名字见表，参数是 `description`（1–80 字，子会话标题）和 `prompt`（最多 20000 字），标了只读，一次回答里的多个启动一起执行。
