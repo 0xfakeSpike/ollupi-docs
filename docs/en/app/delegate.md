@@ -1,6 +1,6 @@
 # Coordinate projects with Super Agent
 
-Use **+ beside a project** to start a separate conversation when you know which files to work on. For work that spans projects, choose **Super Agent** or **New task** (⌘N) in the sidebar.
+Use **+ beside a project** to start a separate conversation when you know which files to work on. For work that spans projects, choose **Super Agent** in the sidebar.
 
 Desktop 0.8.60 and iOS 1.0.2 share one Super Agent conversation when both connect to the same Ollupi v0.35.44 gateway with the same profile. On iOS, open the Super Agent tab to continue. Sending the first message creates the conversation. If both devices send at once, both messages go into that conversation.
 

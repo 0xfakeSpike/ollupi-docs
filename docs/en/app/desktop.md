@@ -14,7 +14,7 @@ When you return, check the sidebar. **Waiting** means a decision is yours. A sma
 
 **Repeating the background every day?** Give the project a [workspace](/app/sessions) and continue in the existing conversation. Edit or forget preferences in [Memory](/app/automation). Specify amounts, dates and recipients explicitly each time.
 
-**Several projects involved?** Use [New task](/app/delegate) to ask Super Agent for a plan. Follow each to-do to review the work in its own project. For one file, click the plus beside its project.
+**Several projects involved?** Choose [Super Agent](/app/delegate) in the sidebar and ask for a plan. Follow each to-do to review the work in its own project. For one file, click the plus beside its project.
 
 **Ready for edits?** Review [approvals](/app/permissions) and inspect changes in [Files](/app/panels). Before handling sensitive material, check [where data goes](/intro/overview).
 
