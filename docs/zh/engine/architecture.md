@@ -2,7 +2,9 @@
 
 Ollupi 引擎是一个 Go 库，模块路径 `github.com/0xfakeSpike/ollupi`。一个进程运行一个分片上的所有会话（thread）：每个会话是 SQLite 里一份只追加的日志，轮次、条目和会话状态都从日志算出来，内存里只记哪些会话正占着槽位。这一页讲引擎分几层、依赖往哪个方向走、宿主怎样把各部分装起来，以及一条消息从客户端进来、到回答回到界面经过哪些代码。
 
-![Ollupi 架构](/images/architecture.svg)
+![单分片架构图。网关通过 app 提交消息，Feed 唤醒会话和工具调度器。模型和工具分别申请名额，结果写回 SQLite。](/images/message-path-zh.svg)
+
+[查看各组件与订阅关系](/images/architecture.svg)
 
 ## 为什么这样设计
 

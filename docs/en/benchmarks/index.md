@@ -4,7 +4,11 @@ The experiments below cover connection capacity, scheduling, persistence and rec
 
 ## WebSocket connections on one shard · 18 December 2026 {#connections}
 
-**One shard held 85,000 idle WebSocket connections for 180 seconds with zero observed disconnects.** The driver and gateway shared an Apple M6 (12 logical cores, 32 GiB) running macOS arm64 and Go 1.27.5. The [tested code](https://github.com/0xfakeSpike/ollupi/commit/2ea605bb6bfa3d96ca0d439b5fac3c48bd23b32f) used default admission and heartbeat settings. Each test user connected directly over loopback and counted as online after initialization. The run excluded TLS and model inference.
+**One shard held 85,000 idle WebSocket connections for 180 seconds with zero observed disconnects.** The driver and gateway shared an Apple M6 (12 logical cores, 32 GiB) running macOS arm64 and Go 1.27.5. The [tested code](https://github.com/0xfakeSpike/ollupi/commit/2ea605bb6bfa3d96ca0d439b5fac3c48bd23b32f) used default admission and heartbeat settings. The run excluded TLS and model inference.
+
+![One shard held 85,000 idle connections for 180 seconds without a drop. At 90,000 it recorded 143 disconnects.](/images/bench-connections.svg)
+
+Each test user connected over loopback. The driver counted a socket as live only after the WebSocket handshake and a successful JSON-RPC `initialize` exchange. During each hold the client kept reading and answered gateway Pings every 30 seconds. The driver submitted no turns or sustained application messages. A reconnect repeated initialization.
 
 | Target | Final client / gateway count | Disconnect events | Shard RSS | Peak window P99 for successful heartbeats |
 | ---: | ---: | ---: | ---: | ---: |
@@ -14,7 +18,9 @@ The experiments below cover connection capacity, scheduling, persistence and rec
 
 Each step lasted 180 seconds after connecting. The heartbeat column shows the highest P99 histogram bucket upper bound across sampling windows. At 85,000, some successful heartbeats already approached the 15 s timeout. At 90,000, the gateway attributed all 143 closures to heartbeat timeouts. Most connections recovered. The driver took the final snapshots separately and stopped because the counts had fallen short of the target. This short run did not establish a sustained capacity limit.
 
-[Report and command in Chinese](https://github.com/0xfakeSpike/ollupi/blob/2864e66a12ffbb46da389d78c97727eb65c45acd/bench/results/conns-2026-12-18/ladder.md) · [Raw log](https://github.com/0xfakeSpike/ollupi/blob/2864e66a12ffbb46da389d78c97727eb65c45acd/bench/results/conns-2026-12-18/ladder.log) · [Host samples](https://github.com/0xfakeSpike/ollupi/blob/2864e66a12ffbb46da389d78c97727eb65c45acd/bench/results/conns-2026-12-18/ladder-host.log)
+[Report and command in Chinese](https://github.com/0xfakeSpike/ollupi/blob/b6faaa86be167b26de5e1c6427d3b94198b60bc2/bench/results/conns-2026-12-18/ladder.md) · [Raw log](https://github.com/0xfakeSpike/ollupi/blob/2864e66a12ffbb46da389d78c97727eb65c45acd/bench/results/conns-2026-12-18/ladder.log) · [Host samples](https://github.com/0xfakeSpike/ollupi/blob/2864e66a12ffbb46da389d78c97727eb65c45acd/bench/results/conns-2026-12-18/ladder-host.log)
+
+[A separate v0.35.19 test](https://github.com/0xfakeSpike/ollupi/blob/2864e66a12ffbb46da389d78c97727eb65c45acd/bench/results/v0.35.19/shards.txt) ran on an Apple M1 with simulated models and tools. Each of 64 users shared a single WebSocket across 64 sessions. One shard completed 12,288 turns at 95.1 turns/s over direct connections. Throughput at 85,000 active sockets remains unmeasured.
 
 ## Asynchronous scheduling · 18 December 2026 {#async}
 
