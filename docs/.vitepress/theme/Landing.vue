@@ -6,7 +6,14 @@ const { lang } = useData()
 const zh = computed(() => lang.value.startsWith('zh'))
 const t = (cn: string, en: string) => zh.value ? cn : en
 const url = (path: string) => withBase(t('/zh/', '/') + path)
-const limited = ref(true)
+// stress-2026-12-18/runs.log, class=others. Use the first run for each load.
+const waits = [
+  { sessions: '128', p50: 7, p99: 224 },
+  { sessions: '960', p50: 7, p99: 503 },
+  { sessions: '1,056', p50: 417, p99: 692 },
+  { sessions: '1,152', p50: 1325, p99: 1518 },
+]
+const percentile = ref<'p50' | 'p99'>('p50')
 const results = 'https://github.com/0xfakeSpike/ollupi/blob/6a9c074e127139bbe4fe27f6d122465dda15359d/bench/results/v0.35.19/'
 const designs = computed(() => [
   [
@@ -18,14 +25,14 @@ const designs = computed(() => [
   [
     t('异步工具', 'Slow tools'),
     t('256 个慢调用在跑，新会话要等多久？', 'How long does a new session wait behind 256 slow calls?'),
-    t('会话、模型请求和后台工具分别限流。用 32 个会话槽位处理 256 次各耗时 30 秒的模拟工具调用。把慢调用转到独立工具池后，新会话等到首次模型请求的中位数从 144.5 秒降到 16 毫秒。整批工作仍需约四分钟。', 'Conversations, model calls and background tools have separate limits. With 32 conversation slots and 256 simulated 30-second tool calls, moving slow calls to a separate pool cut median wait to the first model request from 144.5 s to 16 ms. The batch still took about four minutes.'),
-    'journal/slots', t('对照等待时间和总耗时', 'Compare wait and batch time'),
+    t('在 d1f258b 的模拟实验中，256 次长工具调用各耗时 1.5 秒。前后台共享 100 个工具槽位。新会话发出首次模型请求前的等待中位数分别为 17 和 16 毫秒，整轮耗时中位数分别为 1.2 和 1.1 秒。', 'On d1f258b, 256 simulated tool calls took 1.5 s each. Foreground and background tools shared 100 slots. Median wait to the first model request was 17 ms in foreground mode and 16 ms in background mode. Median turn times were 1.2 and 1.1 s respectively.'),
+    'benchmarks/#stress-cases', t('查看长工具实验', 'See the slow tool test'),
   ],
   [
     t('多用户调度', 'Multi-user scheduling'),
     t('每人都有模型配额，为什么还会互相影响？', 'Why can users with separate model quotas block each other?'),
-    t('会话等模型名额时仍占槽位。路由器按用户选择分片，分片内的调度器再限制每人能占多少槽位。实验中，其他 32 人更早拿到了执行机会，重度用户自己的等待中位数也从 248.0 秒升到 308.3 秒。', 'A session waiting for a model permit still holds a slot. Routing assigns users to shards. Within a shard, per-user caps limit how many slots one account can take. In the experiment, the other 32 users got earlier service while the heavy user’s median wait rose from 248.0 s to 308.3 s.'),
-    'journal/fairness', t('查看限额的收益和代价', 'Examine the trade-off'),
+    t('在 d1f258b 中，等待模型的会话让出执行槽位，仍计入调度器接管的会话总数。重负载用户积压的会话可能占满接管名额，让仍有模型额度的用户也得排队。', 'On d1f258b, a session waiting for a model releases its agent slot but still counts toward a shared session limit. A single backlog can fill that limit and delay users with spare model permits.'),
+    'benchmarks/#shared-window', t('查看窗口大小对照实验', 'Compare session limits'),
   ],
   [
     t('故障恢复', 'Recovery'),
@@ -53,56 +60,42 @@ const designs = computed(() => [
       <section class="lab">
         <div class="caption">
           <span>{{ t('多用户调度实验', 'MULTI-USER SCHEDULING') }}</span>
-          <span>v0.35.19</span>
+          <span>d1f258b</span>
         </div>
-        <h2>{{ t('一个用户维持 1,024 个活跃会话，其他人要等多久？', 'One user keeps 1,024 sessions busy. How long do others wait?') }}</h2>
+        <h2>{{ t('一个用户增加并发，其他 8 人要等多久？', 'One user adds sessions. How long do eight others wait?') }}</h2>
         <div class="control">
-          <span>{{ t('单用户槽位上限', 'Per-user cap') }}</span>
-          <div class="switch" role="group" :aria-label="t('切换单用户槽位上限', 'Change per-user slot cap')">
-            <button :aria-pressed="!limited" @click="limited = false">512</button>
-            <button :aria-pressed="limited" @click="limited = true">64</button>
+          <span>{{ t('首次请求等待时间', 'Wait to first request') }}</span>
+          <div class="switch" role="group" :aria-label="t('等待时间分位数', 'Wait percentile')">
+            <button :aria-pressed="percentile === 'p50'" @click="percentile = 'p50'">P50</button>
+            <button :aria-pressed="percentile === 'p99'" @click="percentile = 'p99'">P99</button>
           </div>
         </div>
-        <div aria-live="polite" aria-atomic="true">
-          <svg viewBox="0 0 544 136" role="img" :aria-label="t('单用户最多可占用的槽位', 'Maximum slots for one user') + (limited ? ' 64 / 512' : ' 512 / 512')">
-            <defs>
-              <pattern id="pool" width="17" height="8.5" patternUnits="userSpaceOnUse">
-                <rect width="13" height="5.5" rx="1.5" fill="#608479"/>
-              </pattern>
-              <pattern id="held" width="17" height="8.5" patternUnits="userSpaceOnUse">
-                <rect width="13" height="5.5" rx="1.5" fill="#f6c381"/>
-              </pattern>
-            </defs>
-            <rect width="544" height="136" fill="url(#pool)"/>
-            <rect :width="limited ? 68 : 544" height="136" fill="url(#held)"/>
-          </svg>
-          <div class="legend">{{ t('单个用户最多可占', 'One user can hold up to') }} {{ limited ? 64 : 512 }} / 512 {{ t('个槽位', 'slots') }}</div>
-          <div class="metrics">
-            <div>
-              <span>{{ t('其他用户等待中位数', 'Other users · median') }}</span>
-              <strong>{{ limited ? '8' : '254.3' }} <em>{{ limited ? 'ms' : 's' }}</em></strong>
-            </div>
-            <div>
-              <span>{{ t('重度用户等待中位数', 'Heavy user · median') }}</span>
-              <strong>{{ limited ? '308.3' : '248.0' }} <em>s</em></strong>
-            </div>
+        <div class="waits" aria-live="polite" aria-atomic="true">
+          <div class="wait-row">
+            <span>{{ t('重负载用户会话数', 'Heavy user sessions') }}</span>
+            <span>{{ t('其他用户', 'Others') }} · {{ percentile.toUpperCase() }}</span>
+          </div>
+          <div v-for="row in waits" :key="row.sessions" class="wait-row">
+            <strong>{{ row.sessions }}</strong>
+            <div class="track" aria-hidden="true"><div :style="{ width: row[percentile] / 1600 * 100 + '%' }" /></div>
+            <strong>{{ row[percentile].toLocaleString('en-US') }} ms</strong>
           </div>
         </div>
-        <p>{{ t('单用户上限从 512 调至 64，其他 32 人的等待中位数从 254.3 秒降到 8 毫秒。计时到模拟模型收到首个请求为止。', 'Capping each user at 64 cut the other 32 users’ median wait from 254.3 s to 8 ms. Timing ends at the first request reaching the simulated model.') }}</p>
-        <a :href="url('journal/fairness')">{{ t('实验方法与原始数据', 'Method and raw data') }} →</a>
+        <p>{{ t('每人各有独立的模拟模型额度。总会话从 992 增至 1,184，跨过调度器默认的 1,024 个接管名额。其他用户从提交到模型收到首次请求的等待中位数从 7 增至 1,325 毫秒，复测为 1,306 毫秒。', 'Each user had a separate simulated model quota. Total sessions rose from 992 to 1,184, crossing the shared limit of 1,024. Median wait from submission to the first request reaching the model rose from 7 to 1,325 ms for the others. A repeat measured 1,306 ms.') }}</p>
+        <a :href="url('benchmarks/#shared-window')">{{ t('实验方法与原始数据', 'Method and raw data') }} →</a>
       </section>
     </section>
 
     <section class="proof">
       <div class="heading">
         <h2>{{ t('单机容量与故障恢复', 'Single-machine capacity and recovery') }}</h2>
-        <a :href="url('benchmarks/')">{{ t('查看全部 27 组测量', 'All 27 measurements') }} →</a>
+        <a :href="url('benchmarks/')">{{ t('查看各版压测结果', 'All benchmark suites') }} →</a>
       </div>
       <div class="stats">
-        <a :href="results + 'steady-1536.txt'">
-          <strong>1,536</strong>
-          <b>{{ t('并发活跃会话', 'Concurrent active sessions') }}</b>
-          <p>{{ t('单轮模拟负载标称 17 秒。4,608 轮实测耗时中位数为 17.8 秒，P99 为 22.9 秒。', 'Against a nominal 17 s workload, 4,608 turns took a median of 17.8 s and 22.9 s at P99.') }}</p>
+        <a :href="url('benchmarks/#mixed')">
+          <strong>38.5</strong>
+          <b>{{ t('轮/秒 · 128 个并发会话', 'Turns/s · 128 sessions') }}</b>
+          <p>{{ t('32 路模拟模型，每轮 3 次请求和 2 次前台工具调用。三次测量的整轮 P99 中位数为 3.5 秒。', '32 model permits, three simulated requests and two foreground tools per turn. Median turn P99 across three runs was 3.5 s.') }}</p>
         </a>
         <a :href="results + 'parked.txt'">
           <strong>50,000</strong>
@@ -115,7 +108,7 @@ const designs = computed(() => [
           <p>{{ t('600 轮全部完成。700 次工具运行中记录了 124 次调用中断，未观察到重复执行。', 'All 600 turns completed. Across 700 tool runs, 124 calls were cut off and no duplicate executions were observed.') }}</p>
         </a>
       </div>
-      <small>{{ t('本页数据来自 v0.35.19，8 核 Apple M1、16 GiB，模拟模型与工具，各工况独立运行一次。生产容量取决于真实负载和模型配额。', 'All figures use v0.35.19 on an 8-core Apple M1 with 16 GiB, simulated models and tools, one run per configuration. Production capacity depends on workload and provider quotas.') }}</small>
+      <small>{{ t('多用户与吞吐实验使用开发快照 d1f258b 和 Apple M6。等待会话与故障恢复数据来自 v0.35.19，在 Apple M1 上各测一次。均使用模拟负载。', 'Multi-user and throughput tests used development snapshot d1f258b on Apple M6. Idle sessions and recovery used v0.35.19 on Apple M1, one run each. All workloads were simulated.') }}</small>
     </section>
 
     <section class="cases">
@@ -167,12 +160,13 @@ button { border-radius: 6px; padding: 4px 16px; font-size: 14px; font-weight: 70
 button[aria-pressed=true] { background: #d7e6d5; color: #1b382d; }
 button:hover { text-decoration: underline; }
 button:focus-visible { outline: 2px solid #f6c381; }
-svg { display: block; width: 100%; margin: 18px 0 7px; }
-.legend { color: #f6c381; font-size: 13px; }
-.legend::before { content: ''; display: inline-block; width: 10px; height: 6px; background: currentColor; border-radius: 2px; vertical-align: 2px; margin-right: 8px; }
-.metrics { margin: 17px 0 12px; border-top: 1px solid #466057; padding-top: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px; }
-.metrics strong { display: block; font-size: clamp(30px,3vw,40px); line-height: 1.45; letter-spacing: -.03em; }
-.metrics em { font-size: .5em; font-style: normal; }
+.waits { margin: 18px 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.wait-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.wait-row:first-child { color: #bad3ca; font-size: 12px; }
+.wait-row strong:first-child { width: 3em; }
+.wait-row strong:last-child { width: 5.5em; text-align: right; color: #f6c381; }
+.track { flex: 1; height: 12px; background: #466057; border-radius: 3px; }
+.track > div { height: 100%; background: #f6c381; border-radius: inherit; min-width: 1px; }
 .lab p, .lab a { color: #bad3ca; font-size: 13px; }
 .lab a { color: #f6c381; margin-top: 5px; }
 .proof { margin: 62px auto 0; padding: 36px 0; border-block: 1px solid var(--vp-c-divider); }
@@ -206,7 +200,7 @@ svg { display: block; width: 100%; margin: 18px 0 7px; }
   .actions a:first-child { padding: 10px 14px; }
   .lab { padding: 20px; }
   .lab h2 { font-size: 19px; }
-  .metrics { font-size: 12px; line-height: 1.5; }
+  .wait-row { gap: 6px; }
   .heading { flex-direction: column; align-items: start; }
   .cases, .proof { margin: 36px auto 16px; }
   .cases h2, .heading h2 { font-size: 23px; }

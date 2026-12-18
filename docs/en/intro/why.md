@@ -21,9 +21,11 @@ In Ollupi each child has a conversation. Once a parent has answered and enters t
 
 ![Model calls, tools, children and waits within a conversation](./why-fig-3-lifecycle.svg)
 
-**Waiting for approval** can release a slot. **Queueing for a model permit** still holds one. Limiting only model requests can leave an entire service waiting behind one user. The [multi-user experiment](/journal/fairness) measures this effect.
+In the [v0.35.19 multi-user experiment](/journal/fairness), waiting for approval released a slot while queueing for a model permit held one. In [development snapshot `d1f258b`](/benchmarks/#shared-window), sessions waiting for a model release their slots but still count toward a shared session limit.
 
 ## Three independent limits
+
+The table describes resource allocation in the v0.35.19 experiments.
 
 | Resource | Limit | Who waits under load? |
 |---|---|---|
@@ -32,6 +34,8 @@ In Ollupi each child has a conversation. Once a parent has answered and enters t
 | Background tool slots | Total and per-user jobs in a separate pool | Eligible calls moved to the background queue independently |
 
 A separate queue makes the biggest difference to incoming requests. In a [32-slot experiment](/journal/slots), 256 simulated tool calls each took 30 seconds. Background execution reduced total batch time from 257.4 s to 243.1 s. Median time from submission to the first request reaching the simulated model fell from **144.5 s to 16 ms**. A new session still took a median of 5.1 s to finish the turn.
+
+In the [development snapshot’s slow tool test](/benchmarks/#stress-cases), foreground and background calls shared 100 tool slots. With simulated calls of 1.5 s each, median waits to the first request were 17 and 16 ms respectively.
 
 Files and commands need a different boundary. The loop shares a process. Tools execute through the sandbox for the selected environment. Approval decides whether a call may proceed. The sandbox determines what it can reach. Several conversations may share an environment, so match isolation to the trust boundary.
 
@@ -49,7 +53,9 @@ Consider submitting a form. The tool records its start before execution and reco
 
 ## Sizing a machine
 
-Both the background tool experiment above and the capacity tests below used v0.35.19 on an eight-core Apple M1 with 16 GiB. Each configuration ran once with simulated models and tools.
+In the [asynchronous scheduling tests](/benchmarks/#mixed), development snapshot `d1f258b` ran on an Apple M6 with 32 simulated model permits. Raising concurrency from 128 to 512 sessions added about 5.5% throughput while turn P99 rose from 3.5 to 12.8 s. Start sizing with the turn latency users can tolerate.
+
+The three capacity tests below used v0.35.19 on an eight-core Apple M1 with 16 GiB. Each configuration ran once with simulated models and tools.
 
 - **How much waiting state fits?** With 50,000 conversations waiting on users, RSS was 68.3 MiB and database size was 393.8 MiB. Longer histories still cost storage and backup time.
 - **How much work advances?** Three simulated model calls (5 s each with ±2 s jitter) and two 1 s tools give a nominal duration of 17 s. Slots and model concurrency matched the active session count. At 1,536 sessions, median latency was 17.8 s and throughput reached 71.9 turns/s. At 4,096 sessions, throughput rose to 94 turns/s while median latency climbed to 40.7 s. Size the pool against the latency users can tolerate.

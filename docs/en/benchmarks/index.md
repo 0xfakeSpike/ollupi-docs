@@ -1,6 +1,44 @@
 # Benchmarks
 
-This page answers how many sessions one Ollupi process serves at once, how it compares with pi and DeepSeek Harness, and whether it still finishes the work when the process is killed, the model fails, a command runs long or one user is heavy. It measures scheduling and persistence, not model quality.
+The experiments below cover scheduling, persistence and recovery. Hardware, simulated delays and concurrency limits vary between suites, so differences in throughput cannot be attributed to code changes alone.
+
+## Asynchronous scheduling · 18 December 2026 {#async}
+
+Development snapshot [`d1f258b`](https://github.com/0xfakeSpike/ollupi/commit/d1f258b2c8f20e4863af40a127f2adf3a1a4fe33) ran 23 tests serially on an Apple M6 (12 logical cores, 32 GiB), macOS 27.2.1 and Go 1.27.5 arm64. Each run called the Host directly with a fresh SQLite database, the real scheduler, Feed and HTTP model client. Models and tools used simulated delays. The tests bypassed the gateway.
+
+The 22 runs with failure counters reported **0 failed turns and 0 HTTP 429 responses across 20,889 turns**, including probes. The 60 s soak is separate. [Report in Chinese](https://github.com/0xfakeSpike/ollupi/blob/main/bench/results/stress-2026-12-18/README.md) · [Parameters and raw output](https://github.com/0xfakeSpike/ollupi/blob/main/bench/results/stress-2026-12-18/runs.log)
+
+### Throughput and turn latency {#mixed}
+
+One user ran two consecutive turns per session with 32 agent slots and 100 tool slots. Each turn made three simulated model requests (250 ± 20 ms each) and two foreground tool calls (100 ms each). Timing starts just before `App.Send` and ends on receipt of `TurnEnded`.
+
+![At 32 model permits, going from 128 to 512 sessions raised throughput from 38.5 to 40.6 turns/s and P99 from 3.5 to 12.8 s](/images/bench-stress-capacity.svg)
+
+At 32 permits and about 0.75 s of model time per turn, nominal capacity was 42.7 turns/s. With 128 sessions the system already handled 38.5 turns/s. Increasing to 512 sessions added about 5.5% throughput while P99 grew to 3.7 times its previous value. The first three rows show medians of three runs each. The last two ran once each.
+
+The next sweep held **128 sessions** fixed and raised the client and simulated provider limits together. [All seven settings](https://github.com/0xfakeSpike/ollupi/blob/main/bench/results/stress-2026-12-18/steady.csv)
+
+| Model permits | Runs | Turns/s | P99 (s) | Peak RSS (MiB) |
+|---:|---:|---:|---:|---:|
+| 32 | 3 | 38.5 | 3.5 | 70 |
+| 64 | 1 | 72.1 | 2.0 | 77 |
+| 128 | 1 | 101.7 | 1.5 | 98 |
+
+### Why users with separate quotas still wait {#shared-window}
+
+Eight users each kept four sessions with four model permits apiece. A heavy user had 16 separate permits. With 32 agent slots, each turn made one simulated request (150 ± 20 ms). The driver submitted for 8 s and then drained the work. Wait measures submission to the first request reaching the provider. The chart covers only the eight other users.
+
+![From 960 to 1,152 heavy sessions, median wait for other users rose from 7 to 1,325 ms and completed turns fell from 1,521 to 197](/images/bench-stress-users.svg)
+
+A session waiting for a model releases its agent slot but still counts toward the scheduler’s shared limit of 1,024 sessions. As total sessions rose from 992 to 1,184, median wait for the other users rose from 7 to 1,325 ms. A repeat recorded 1,306 ms.
+
+[A diagnostic run](https://github.com/0xfakeSpike/ollupi/blob/main/bench/results/stress-2026-12-18/window.log) raised both the ready queue and session limits to 1,280. With the same 1,184 sessions, median wait was 7 ms. This single run cannot isolate the effect of each limit. Defaults stayed unchanged. [Earlier per-user slot experiment](/journal/fairness)
+
+### Bursts, slow tools and sustained load {#stress-cases}
+
+- **Burst** — 4,096 sessions each made one simulated request (150 ± 20 ms) with no tools. With 32 permits, submission took 2.07 s of the 20.4 s total for the main requests. Throughput was 201.0 turns/s with an 18.1 s P99. The v0.35.19 test below made multiple calls per turn at the same session count. [Timeline](https://github.com/0xfakeSpike/ollupi/blob/main/bench/results/stress-2026-12-18/burst-4096.csv)
+- **Slow tools** — 16 users issued 256 calls of 1.5 s each with 64 model permits and 100 shared tool slots. Another user submitted a short session every 100 ms. Median wait to the first model request was 17 ms with foreground tools and 16 ms with background tools. Median turn times were 1.2 and 1.1 s respectively. Each mode ran once, with 46 and 47 probes.
+- **Sustained load** — 128 mixed sessions ran with 32 permits. Each session was replaced after eight turns. Over 60 s the driver observed 2,432 ended turns (40.5/s) and 70–77 MiB RSS including the driver. The samples exclude the final drain and cannot establish long-term memory trends. [Six samples](https://github.com/0xfakeSpike/ollupi/blob/main/bench/results/stress-2026-12-18/soak.csv)
 
 ## v0.35.19 native suite
 
