@@ -1,6 +1,20 @@
 # Benchmarks
 
-The experiments below cover scheduling, persistence and recovery. Hardware, simulated delays and concurrency limits vary between suites, so differences in throughput cannot be attributed to code changes alone.
+The experiments below cover connection capacity, scheduling, persistence and recovery. Hardware, simulated delays and concurrency limits vary between suites, so differences in throughput cannot be attributed to code changes alone.
+
+## WebSocket connections on one shard · 18 December 2026 {#connections}
+
+**One shard held 85,000 idle WebSocket connections for 180 seconds with zero observed disconnects.** The driver and gateway shared an Apple M6 (12 logical cores, 32 GiB) running macOS arm64 and Go 1.27.5. The [tested code](https://github.com/0xfakeSpike/ollupi/commit/2ea605bb6bfa3d96ca0d439b5fac3c48bd23b32f) used default admission and heartbeat settings. Each test user connected directly over loopback and counted as online after initialization. The run excluded TLS and model inference.
+
+| Target | Final client / gateway count | Disconnect events | Shard RSS | Peak window P99 for successful heartbeats |
+| ---: | ---: | ---: | ---: | ---: |
+| 80,000 | 80,000 / 80,000 | 0 | 4,825.3 MiB | 32.8 ms |
+| 85,000 | 85,000 / 85,000 | 0 | 4,937.1 MiB | 1.31 s |
+| 90,000 | 89,998 / 89,999 | 143 | 5,163.9 MiB | 6.29 s |
+
+Each step lasted 180 seconds after connecting. The heartbeat column shows the highest P99 histogram bucket upper bound across sampling windows. At 85,000, some successful heartbeats already approached the 15 s timeout. At 90,000, the gateway attributed all 143 closures to heartbeat timeouts. Most connections recovered. The driver took the final snapshots separately and stopped because the counts had fallen short of the target. This short run did not establish a sustained capacity limit.
+
+[Report and command in Chinese](https://github.com/0xfakeSpike/ollupi/blob/2864e66a12ffbb46da389d78c97727eb65c45acd/bench/results/conns-2026-12-18/ladder.md) · [Raw log](https://github.com/0xfakeSpike/ollupi/blob/2864e66a12ffbb46da389d78c97727eb65c45acd/bench/results/conns-2026-12-18/ladder.log) · [Host samples](https://github.com/0xfakeSpike/ollupi/blob/2864e66a12ffbb46da389d78c97727eb65c45acd/bench/results/conns-2026-12-18/ladder-host.log)
 
 ## Asynchronous scheduling · 18 December 2026 {#async}
 
